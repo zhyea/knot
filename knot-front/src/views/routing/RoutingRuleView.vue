@@ -25,6 +25,7 @@
           :show-refresh="false"
           @edit="openEdit"
           @test="openTest"
+          @batch="openBatchTest"
           @log="openChangeLog"
           @page-change="onPageChange"
           @size-change="onSizeChange"
@@ -42,6 +43,15 @@
       :rule-code="testRuleCode"
       :secret-key="testSecretKey"
       :consumer-return-usage-detail="testConsumerReturnUsageDetail"
+    />
+
+    <!-- 多维验证：勾选多条预设用例并发跑，只看成功/失败，失败自动归因到参数 -->
+    <RoutingRuleBatchTestDrawer
+      v-model="batchVisible"
+      :rule-id="batchRuleId"
+      :rule-name="batchRuleName"
+      :rule-code="batchRuleCode"
+      :secret-key="batchSecretKey"
     />
 
     <OperationLogDrawer
@@ -63,6 +73,7 @@ import OperationLogDrawer from "../../components/common/OperationLogDrawer.vue";
 import RoutingRuleListPanel from "../../components/routing/RoutingRuleListPanel.vue";
 import RoutingRuleFormDrawer from "../../components/routing/RoutingRuleFormDrawer.vue";
 import RoutingRuleTestDrawer from "../../components/routing/RoutingRuleTestDrawer.vue";
+import RoutingRuleBatchTestDrawer from "../../components/routing/RoutingRuleBatchTestDrawer.vue";
 import {listRoutingRuleOperationLogs} from "@/api/operationLogs";
 import {listRoutingRules, getRoutingConsumerByCode} from "@/api/routing";
 import {useLogDrawer} from "@/composables/useLogDrawer";
@@ -96,6 +107,12 @@ const testRuleCode = ref("");
 const testSecretKey = ref("");
 const testConsumerReturnUsageDetail = ref(false);
 
+const batchVisible = ref(false);
+const batchRuleId = ref<number | null>(null);
+const batchRuleName = ref("");
+const batchRuleCode = ref("");
+const batchSecretKey = ref("");
+
 function onRuleSaved() {
   resetPage();
 }
@@ -108,6 +125,19 @@ async function openTest(row: Row) {
   testSecretKey.value = consumer.secretKey;
   testConsumerReturnUsageDetail.value = consumer.returnUsageDetail;
   testVisible.value = true;
+}
+
+/**
+ * 多维验证入口：与单条测试同一份消费者上下文（密钥 + 规则编码），只是抽屉不同。
+ * 两个抽屉各持自己的状态，避免「关掉一个把另一个的密钥清了」。
+ */
+async function openBatchTest(row: Row) {
+  batchRuleId.value = row.id;
+  batchRuleName.value = row.name || row.ruleCode || "";
+  batchRuleCode.value = row.ruleCode || "";
+  const consumer = await loadConsumerContext(row.consumerCode);
+  batchSecretKey.value = consumer.secretKey;
+  batchVisible.value = true;
 }
 
 /**

@@ -399,11 +399,16 @@ export async function postGatewayJson<T = unknown>(
   url: string,
   data: unknown,
   requestHeaders: Record<string, string>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  timeoutMs?: number
 ): Promise<{status: number; data: T; headers: Record<string, string>}> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
+    // 直连网关没有 axios 那层超时：批量验证必须给上限，否则一条不返回的用例会一直占着并发位
+    if (timeoutMs != null && timeoutMs > 0) {
+      xhr.timeout = timeoutMs;
+    }
     if (signal) {
       if (signal.aborted) {
         reject(new DOMException("Aborted", "AbortError"));
@@ -447,6 +452,10 @@ export async function postGatewayJson<T = unknown>(
     };
     xhr.onerror = () => {
       reject(new Error("网络请求失败"));
+    };
+    // 超时与中止、网络错误三态分开：中止是用户行为，超时是「网关或上游没在期限内返回」
+    xhr.ontimeout = () => {
+      reject(new Error(`请求超时（${Math.round((timeoutMs ?? 0) / 1000)}s）`));
     };
     xhr.send(JSON.stringify(data ?? {}));
   });

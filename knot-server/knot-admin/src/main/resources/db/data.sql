@@ -489,7 +489,10 @@ INSERT IGNORE INTO ks_api_permission_bindings (id, permission_id, http_method, p
 (236, 43, 'GET', '/api/system/authorizations/menus/{id}', 'AuthorizationMenuController', 1),
 (237, 47, 'GET', '/api/system/authorizations/permissions/{id}', 'AuthorizationPermissionController', 1),
 (238, 51, 'GET', '/api/system/authorizations/api-bindings/{id}', 'AuthorizationApiBindingController', 1),
-(239, 84, 'GET', '/api/models/{modelCode}/discount-policies/{policyId}', 'ModelController', 1);
+(239, 84, 'GET', '/api/models/{modelCode}/discount-policies/{policyId}', 'ModelController', 1),
+-- 多维验证·失败归因：与阻塞测试 / 流式测试 / 计费裁判同属「路由规则测试」(116)，
+-- 同一抽屉内并发验证后的归因入口，不应另起权限面。
+(240, 116, 'POST', '/api/routing-rules/{id}/test/diagnose', 'RoutingRuleController', 1);
 
 
 -- 角色授权（OPERATOR 全量 / DEVELOPER 只读；ADMIN 由文件末尾权威块全量授予）

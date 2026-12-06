@@ -10,6 +10,7 @@ import org.chobit.knot.common.model.PageResult;
 import org.chobit.knot.svc.service.RoutingRuleDebugService;
 import org.chobit.knot.svc.service.RoutingRuleService;
 import org.chobit.knot.svc.service.RoutingTestBillingVerdictService;
+import org.chobit.knot.svc.service.RoutingTestDiagnosisService;
 import org.chobit.knot.admin.service.support.RoutingTestStreamWriter;
 import org.chobit.knot.svc.dto.routing.RoutingTestStreamHandle;
 import org.chobit.knot.svc.vo.common.CodeAvailability;
@@ -22,6 +23,8 @@ import org.chobit.knot.svc.vo.routing.RoutingTestRequest;
 import org.chobit.knot.svc.vo.routing.RoutingTestResult;
 import org.chobit.knot.svc.vo.routing.RoutingBillingVerdictRequest;
 import org.chobit.knot.svc.vo.routing.RoutingBillingVerdictResult;
+import org.chobit.knot.svc.vo.routing.RoutingDiagnosisRequest;
+import org.chobit.knot.svc.vo.routing.RoutingDiagnosisResultItem;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -44,17 +47,20 @@ public class RoutingRuleController {
     private final RoutingRuleConverter routingRuleConverter;
     private final GatewayRuntimeProperties gatewayRuntimeProperties;
     private final RoutingTestBillingVerdictService routingTestBillingVerdictService;
+    private final RoutingTestDiagnosisService routingTestDiagnosisService;
 
     public RoutingRuleController(RoutingRuleService routingRuleService,
                                  RoutingRuleDebugService routingRuleDebugService,
                                  RoutingRuleConverter routingRuleConverter,
                                  GatewayRuntimeProperties gatewayRuntimeProperties,
-                                 RoutingTestBillingVerdictService routingTestBillingVerdictService) {
+                                 RoutingTestBillingVerdictService routingTestBillingVerdictService,
+                                 RoutingTestDiagnosisService routingTestDiagnosisService) {
         this.routingRuleService = routingRuleService;
         this.routingRuleDebugService = routingRuleDebugService;
         this.routingRuleConverter = routingRuleConverter;
         this.gatewayRuntimeProperties = gatewayRuntimeProperties;
         this.routingTestBillingVerdictService = routingTestBillingVerdictService;
+        this.routingTestDiagnosisService = routingTestDiagnosisService;
     }
 
     /**
@@ -196,6 +202,17 @@ public class RoutingRuleController {
                                                       @RequestBody RoutingBillingVerdictRequest request) {
         return routingTestBillingVerdictService.verdict(request,
             gatewayRuntimeProperties.normalizedBaseUrl(), request.sessionId());
+    }
+
+    /**
+     * 多维验证·失败归因：抽屉并发跑完一批预设用例后，只把失败用例送进来做规则化归因 + JEV 复核。
+     * 与 {@code /test} 同权限（routing:rule:test）；归因是旁路能力，复核不可用只降级、不阻断。
+     */
+    @PostMapping("/{id}/test/diagnose")
+    public List<RoutingDiagnosisResultItem> diagnose(@PathVariable Long id,
+                                                     @RequestBody RoutingDiagnosisRequest request) {
+        return routingTestDiagnosisService.diagnose(id, request,
+            gatewayRuntimeProperties.normalizedBaseUrl());
     }
 
 }

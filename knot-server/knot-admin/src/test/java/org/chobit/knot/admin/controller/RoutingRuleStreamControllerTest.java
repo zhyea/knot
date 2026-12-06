@@ -58,8 +58,8 @@ class RoutingRuleStreamControllerTest {
         mockMvc = MockMvcBuilders
             // 转换器传 null：本测试只走流式调试端点，不会触达它（未使用依赖）
             // 规则读服务传 null：桩服务已覆写流式入口，不会回调规则 CRUD
-            // 计费裁判服务传 null：流式端点不触达它
-            .standaloneSetup(new RoutingRuleController(null, service, null, new GatewayRuntimeProperties(), null))
+            // 计费裁判 / 多维验证归因服务传 null：流式端点都不触达它们
+            .standaloneSetup(new RoutingRuleController(null, service, null, new GatewayRuntimeProperties(), null, null))
             .setControllerAdvice(new ApiResponseWrapperAdvice(new RwProperties()),
                 new GlobalExceptionHandler(new RwProperties()))
             .build();

@@ -72,9 +72,11 @@ export function checkRoutingRuleCode(code: string, excludeId: number | string | 
 export function testRoutingRule(
   gatewayUrl: string,
   payload: Dict,
-  requestHeaders: Record<string, string>
+  requestHeaders: Record<string, string>,
+  signal?: AbortSignal,
+  timeoutMs?: number
 ) {
-  return postGatewayJson(gatewayUrl, payload, requestHeaders);
+  return postGatewayJson(gatewayUrl, payload, requestHeaders, signal, timeoutMs);
 }
 
 /**
@@ -300,6 +302,67 @@ export function testRoutingRuleBillingVerdict(
   return post<RoutingBillingVerdictResult>(
     `/api/routing-rules/${ruleId}/test/billing-verdict`,
     payload,
+    {timeout: 60000, silentError: true}
+  );
+}
+
+// ===================== 多维验证·失败归因（规则化 + JEV 复核） =====================
+
+/** 一条失败用例的归因输入：请求侧原文 + 失败响应原文（与后端 RoutingDiagnosisRequestItem 同构） */
+export interface RoutingDiagnosisCasePayload {
+  presetId: number;
+  presetName: string;
+  protocol: string;
+  httpStatus: number | null;
+  requestBody: Dict;
+  responseBody: string;
+  errorMessage: string;
+}
+
+/** 疑似参数来源：错误文本点名 / 协议校验不满足 / 复核模型指向 */
+export type RoutingDiagnosisSource = "ERROR_TEXT" | "PROTOCOL_RULE" | "LLM";
+
+export interface RoutingDiagnosisSuspect {
+  path: string;
+  value?: string | null;
+  reason: string;
+  source: RoutingDiagnosisSource | string;
+}
+
+export interface RoutingDiagnosisCheck {
+  path: string;
+  rule: string;
+  /** PASS / FAIL / SKIP：SKIP 表示字段未提供且非必填，不充 PASS */
+  status: "PASS" | "FAIL" | "SKIP" | string;
+  detail?: string | null;
+}
+
+/** 复核结论：available=false 时只看 reason（未配置 / 无权 / 限流等），规则归因照常可用 */
+export interface RoutingDiagnosisReview {
+  available: boolean;
+  reason?: string | null;
+  summary?: string | null;
+  answers?: JevAnswerItem[] | null;
+}
+
+export interface RoutingDiagnosisResult {
+  presetId: number | null;
+  /** PARAMETER / NON_PARAMETER / UNDETERMINED（后端枚举 RoutingDiagnosisCauseEnum） */
+  cause: string;
+  summary: string;
+  suspects: RoutingDiagnosisSuspect[];
+  checks: RoutingDiagnosisCheck[];
+  review: RoutingDiagnosisReview;
+}
+
+/**
+ * 多维验证·失败归因：只送失败用例，后端做规则化归因 + JEV 复核。
+ * silentError：归因是旁路能力，失败态由抽屉内降级文案展示，不弹全局消息重复报警。
+ */
+export function diagnoseRoutingRuleTest(ruleId: number | string, cases: RoutingDiagnosisCasePayload[]) {
+  return post<RoutingDiagnosisResult[]>(
+    `/api/routing-rules/${ruleId}/test/diagnose`,
+    {cases},
     {timeout: 60000, silentError: true}
   );
 }

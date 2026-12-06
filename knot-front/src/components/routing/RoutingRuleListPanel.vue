@@ -62,12 +62,13 @@
           {{ formatDateTime(row.createdAt) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="130" align="center" fixed="right" header-align="center">
+      <el-table-column label="操作" width="160" align="center" fixed="right" header-align="center">
         <template #default="{ row }">
           <RowActions
             :actions="[
               { key: 'edit', label: '编辑', icon: Edit },
               { key: 'test', label: '测试', icon: VideoPlay },
+              { key: 'batch', label: '多维验证', icon: DataAnalysis },
               { key: 'log', label: '日志', icon: Document }
             ]"
             @action="(action) => handleAction(action, row)"
@@ -90,7 +91,7 @@
 
 <script setup lang="ts">
 import {isRowEnabled, normalizeEnabledFlag} from "@/utils/enabledFlag";
-import {Document, Edit, VideoPlay} from "@element-plus/icons-vue";
+import {DataAnalysis, Document, Edit, VideoPlay} from "@element-plus/icons-vue";
 import ListPagination from "../common/ListPagination.vue";
 import RowActions from "../common/RowActions.vue";
 import {ElMessage} from "element-plus";
@@ -115,6 +116,7 @@ const emit = defineEmits([
   "refresh",
   "edit",
   "test",
+  "batch",
   "log",
   "page-change",
   "size-change",
@@ -152,6 +154,7 @@ function userLabel(row: Row): string {
 function handleAction(action: string, row: Row) {
   if (action === "edit") emit("edit", row);
   if (action === "test") emit("test", row);
+  if (action === "batch") emit("batch", row);
   if (action === "log") emit("log", row);
 }
 

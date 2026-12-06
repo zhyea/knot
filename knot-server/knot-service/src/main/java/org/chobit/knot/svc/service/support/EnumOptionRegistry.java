@@ -19,6 +19,7 @@ import org.chobit.knot.common.constants.enums.NumericEnumOption;
 import org.chobit.knot.common.constants.enums.PricingPlanEnum;
 import org.chobit.knot.common.constants.enums.QuotaWindowEnum;
 import org.chobit.knot.common.constants.enums.RouteTargetTypeEnum;
+import org.chobit.knot.common.constants.enums.RoutingDiagnosisCauseEnum;
 import org.chobit.knot.common.constants.enums.RoutingTestStatusEnum;
 import org.chobit.knot.common.constants.enums.ScheduledTaskRunStatusEnum;
 import org.chobit.knot.common.pricing.PricingPhase;
@@ -71,6 +72,8 @@ public class EnumOptionRegistry {
         // ⚠ 与上面那个是两套码：合成一个枚举后「生成成功 + 回调失败」会无状态可表达
         putNumeric(map, AsyncTaskDeliveryStatusEnum.class.getSimpleName(), AsyncTaskDeliveryStatusEnum.values());
         put(map, RoutingTestStatusEnum.class.getSimpleName(), RoutingTestStatusEnum.values());
+        // 多维验证的失败归因三态：前端按 code 着色与展示「参数问题 / 非参数问题 / 无法判定」
+        put(map, RoutingDiagnosisCauseEnum.class.getSimpleName(), RoutingDiagnosisCauseEnum.values());
         put(map, LogicalModelVisibilityEnum.class.getSimpleName(), LogicalModelVisibilityEnum.values());
         putNumeric(map, LogicalModelPublishStatusEnum.class.getSimpleName(), LogicalModelPublishStatusEnum.values());
         putNumeric(map, ModerationSeverityEnum.class.getSimpleName(), ModerationSeverityEnum.values());
