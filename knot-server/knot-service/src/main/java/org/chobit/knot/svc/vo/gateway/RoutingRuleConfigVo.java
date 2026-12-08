@@ -24,6 +24,8 @@ public record RoutingRuleConfigVo(
         String ejectionPolicy,
         String selectionStrategy,
         Integer status,
+        /** 逻辑删除（0-否 1-是） */
+        Integer isDeleted,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {

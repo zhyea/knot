@@ -27,6 +27,11 @@ public record RoutingRuleItem(
         String logicalModelCode,
         String logicalModelName,
         boolean enabled,
+        /**
+         * 已逻辑删除：true 时后端已排到列表末尾，前端按 {@code isDeletedRow}（严格判 true）
+         * 打浅红底，并只保留「日志 / 恢复」两个操作。
+         */
+        boolean deleted,
         List<RoutingRuleTargetItem> targets,
         LocalDateTime createdAt,
         LocalDateTime updatedAt

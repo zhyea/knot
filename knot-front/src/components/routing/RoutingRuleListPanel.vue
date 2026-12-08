@@ -1,6 +1,6 @@
 <template>
   <div>
-    <el-table v-loading="loading" :data="rows" stripe border>
+    <el-table v-loading="loading" :data="rows" :row-class-name="rowClassName" stripe border>
       <el-table-column prop="id" label="ID" width="80" align="center" header-align="center" />
       <el-table-column prop="ruleCode" label="规则编码" min-width="240" show-overflow-tooltip />
       <el-table-column label="路由目标" min-width="240">
@@ -30,6 +30,7 @@
           <el-switch
             :model-value="isRowEnabled(row)"
             :loading="togglingId === row.id"
+            :disabled="isDeletedRow(row)"
             inline-prompt
             active-text="启用"
             inactive-text="禁用"
@@ -62,17 +63,9 @@
           {{ formatDateTime(row.createdAt) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="160" align="center" fixed="right" header-align="center">
+      <el-table-column label="操作" width="200" align="center" fixed="right" header-align="center">
         <template #default="{ row }">
-          <RowActions
-            :actions="[
-              { key: 'edit', label: '编辑', icon: Edit },
-              { key: 'test', label: '测试', icon: VideoPlay },
-              { key: 'batch', label: '多维验证', icon: DataAnalysis },
-              { key: 'log', label: '日志', icon: Document }
-            ]"
-            @action="(action) => handleAction(action, row)"
-          />
+          <RowActions :actions="rowActions(row)" @action="(action) => handleAction(action, row)" />
         </template>
       </el-table-column>
     </el-table>
@@ -91,15 +84,16 @@
 
 <script setup lang="ts">
 import {isRowEnabled, normalizeEnabledFlag} from "@/utils/enabledFlag";
-import {DataAnalysis, Document, Edit, VideoPlay} from "@element-plus/icons-vue";
+import {DataAnalysis, Delete, Document, Edit, RefreshLeft, VideoPlay} from "@element-plus/icons-vue";
 import ListPagination from "../common/ListPagination.vue";
 import RowActions from "../common/RowActions.vue";
-import {ElMessage} from "element-plus";
-import {updateRoutingRuleStatus} from "@/api/routing";
+import {ElMessage, ElMessageBox} from "element-plus";
+import {deleteRoutingRule, restoreRoutingRule, updateRoutingRuleStatus} from "@/api/routing";
 import {useEnabledToggle} from "@/composables/useEnabledToggle";
 import {formatDateTime, displayText} from "@/utils/format";
+import {deletedRowClassName, isDeletedRow} from "@/utils/rowState";
 import type {PropType} from "vue";
-import type {Row} from "@/types";
+import type {Row, RowAction} from "@/types";
 
 
 defineProps({
@@ -127,6 +121,26 @@ const { togglingId, onEnabledChange } = useEnabledToggle({
   updateApi: updateRoutingRuleStatus
 });
 
+/** 已删除行：浅红底标识（排序已由后端 is_deleted asc 沉到末尾） */
+const rowClassName = deletedRowClassName;
+
+/** 已删除行只留「日志 / 恢复」：编辑、测试、多维验证与再删除都无意义 */
+function rowActions(row: Row): RowAction[] {
+  if (isDeletedRow(row)) {
+    return [
+      {key: "log", label: "日志", icon: Document},
+      {key: "restore", label: "恢复", icon: RefreshLeft, type: "success"}
+    ];
+  }
+  return [
+    {key: "edit", label: "编辑", icon: Edit},
+    {key: "test", label: "测试", icon: VideoPlay},
+    {key: "batch", label: "多维验证", icon: DataAnalysis},
+    {key: "log", label: "日志", icon: Document},
+    {key: "delete", label: "删除", icon: Delete, type: "danger"}
+  ];
+}
+
 function targetsLabel(targets: unknown): string[] {
   if (!Array.isArray(targets) || !targets.length) {
     return [];
@@ -151,11 +165,53 @@ function userLabel(row: Row): string {
   return displayText(username);
 }
 
-function handleAction(action: string, row: Row) {
-  if (action === "edit") emit("edit", row);
-  if (action === "test") emit("test", row);
-  if (action === "batch") emit("batch", row);
-  if (action === "log") emit("log", row);
+function handleAction(action: string, row: Row): void {
+  if (action === "edit") {
+    emit("edit", row);
+    return;
+  }
+  if (action === "test") {
+    emit("test", row);
+    return;
+  }
+  if (action === "batch") {
+    emit("batch", row);
+    return;
+  }
+  if (action === "log") {
+    emit("log", row);
+    return;
+  }
+  if (action === "delete") {
+    handleDelete(row);
+    return;
+  }
+  if (action === "restore") {
+    handleRestore(row);
+  }
+}
+
+/**
+ * 逻辑删除：不物理删除，行仍留在列表末尾（浅红底）并可恢复。
+ * rule_code 唯一键不区分删除态，删除后同编码无法新建，所以确认文案说「可恢复」而不是「不可恢复」。
+ * 后端错误提示由 http 层统一弹出，这里只发成功消息。
+ */
+async function handleDelete(row: Row): Promise<void> {
+  await ElMessageBox.confirm(
+    `确认删除路由规则“${row.name || row.ruleCode}”？删除后仍保留在列表末尾，可恢复。`,
+    "删除规则",
+    {type: "warning", confirmButtonText: "确认删除", cancelButtonText: "取消"}
+  );
+  await deleteRoutingRule(Number(row.id));
+  ElMessage.success("已删除");
+  emit("changed");
+}
+
+/** 恢复已删除规则：只清删除标记，启用态需另行打开（后端不自动启用） */
+async function handleRestore(row: Row): Promise<void> {
+  await restoreRoutingRule(Number(row.id));
+  ElMessage.success("已恢复，规则保持停用，需手动启用");
+  emit("changed");
 }
 
 async function handleEnabledChange(row: Row, enabled: string | number | boolean) {

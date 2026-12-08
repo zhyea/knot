@@ -199,6 +199,46 @@ public class RoutingRuleService {
         return getById(id);
     }
 
+    /**
+     * 逻辑删除：{@code is_deleted = 1} 且 {@code status = 0}，不做物理删除。
+     * 行仍留在列表里（Mapper 层 order by 沉到末尾），可 {@link #restoreRule(Long)} 恢复。
+     * 运行时解析 {@code getEnabledByConsumerCodeAndRuleCode} 已过滤 {@code is_deleted = 0}，删除即刻下线。
+     */
+    @Transactional
+    public void deleteRule(Long id) {
+        RoutingRuleEntity existing = routingRuleMapper.getByIdIncludingDeleted(id);
+        if (existing == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "路由规则不存在");
+        }
+        if (Integer.valueOf(1).equals(existing.getIsDeleted())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "路由规则已删除，请勿重复删除");
+        }
+        // 条件更新（where is_deleted = 0）：影响 0 行说明已被并发删除
+        if (routingRuleMapper.logicalDelete(id) == 0) {
+            throw new BusinessException(ErrorCode.CONFLICT, "路由规则删除失败，请刷新后重试");
+        }
+    }
+
+    /**
+     * 恢复已逻辑删除的路由规则：只清 {@code is_deleted}，{@code status} 保持停用，需显式启用才生效。
+     * {@code rule_code} 唯一性按物理行判定（{@code uk_routing_rules_code} 不区分 {@code is_deleted}），
+     * 删除后同编码无法新建，只能恢复。
+     */
+    @Transactional
+    public RoutingRuleDto restoreRule(Long id) {
+        RoutingRuleEntity existing = routingRuleMapper.getByIdIncludingDeleted(id);
+        if (existing == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "路由规则不存在");
+        }
+        if (!Integer.valueOf(1).equals(existing.getIsDeleted())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "路由规则未删除，无需恢复");
+        }
+        if (routingRuleMapper.restore(id) == 0) {
+            throw new BusinessException(ErrorCode.CONFLICT, "路由规则恢复失败，请刷新后重试");
+        }
+        return getById(id);
+    }
+
     private List<RoutingRuleItem> toItems(List<RoutingRuleEntity> entities) {
         if (entities == null || entities.isEmpty()) {
             return List.of();
@@ -223,6 +263,7 @@ public class RoutingRuleService {
                 entity.getLogicalModelCode(),
                 entity.getLogicalModelName(),
                 EnabledStatusEnum.isEnabled(entity.getStatus()),
+                Integer.valueOf(1).equals(entity.getIsDeleted()),
                 targets.stream().map(RoutingRuleService::toTargetItem).toList(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt()

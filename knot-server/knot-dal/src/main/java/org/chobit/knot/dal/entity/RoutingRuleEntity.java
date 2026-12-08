@@ -34,8 +34,10 @@ public class RoutingRuleEntity {
     private String ejectionPolicy;
     /** 路由目标选择策略（ModelPoolSelectionStrategyEnum）：PRIORITY 固定序；LEAST_LOAD 按在途并发动态重排 */
     private String selectionStrategy;
-    /** 启用状态（EnabledStatusEnum）：1-启用 0-停用 */
+    /** 启用状态（EnabledStatusEnum）：1-启用 0-停用；删除语义见 isDeleted */
     private Integer status;
+    /** 逻辑删除：0-否 1-是；删除时同时置 status=0，恢复后保持停用 */
+    private Integer isDeleted;
     /** 创建时间（由 DB created_at 派生，不落库写路径） */
     private LocalDateTime createdAt;
     /** 更新时间（由 DB updated_at 派生，不落库写路径） */

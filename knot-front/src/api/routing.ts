@@ -58,6 +58,19 @@ export function updateRoutingRuleStatus(id: number | string, enabled: boolean) {
   return put<Dict>(`/api/routing-rules/${id}/status`, {enabled});
 }
 
+/**
+ * 逻辑删除（不物理删除）：行仍留在列表末尾并可恢复；删时后端强制停用，运行时解析立刻不再命中。
+ * rule_code 唯一性按物理行判定，删除后同编码无法新建，只能恢复。
+ */
+export function deleteRoutingRule(id: number | string) {
+  return del<void>(`/api/routing-rules/${id}`);
+}
+
+/** 恢复已逻辑删除的路由规则：只清删除标记，status 保持停用，需显式启用才生效 */
+export function restoreRoutingRule(id: number | string) {
+  return put<Dict>(`/api/routing-rules/${id}/restore`);
+}
+
 export function checkRoutingRuleCode(code: string, excludeId: number | string | null) {
   return get<CodeAvailability>("/api/routing-rules/check-code", {
     params: {code, excludeId: excludeId ?? undefined}

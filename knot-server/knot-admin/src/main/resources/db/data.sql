@@ -258,7 +258,10 @@ INSERT IGNORE INTO ks_permissions (id, permission_code, permission_name, permiss
 (159, 'model:async-task-profile:page', '异步任务档案页面访问', 'PAGE', 2, 26, 1, 1, NULL),
 (160, 'model:async-task-profile:view', '异步任务档案查看', 'API', 2, 26, 1, 1, NULL),
 (161, 'model:async-task-profile:save', '异步任务档案保存', 'API', 2, 26, 1, 1, NULL),
-(162, 'model:async-task-profile:delete', '异步任务档案删除', 'API', 2, 26, 1, 1, NULL);
+(162, 'model:async-task-profile:delete', '异步任务档案删除', 'API', 2, 26, 1, 1, NULL),
+-- 路由规则逻辑删除（与恢复）：删除不物理删除，行仍留在列表末尾并可恢复。
+-- 单独一个权限点而不复用 update —— 删一条规则会让它立刻停止参与运行时解析，风险等级高于改配置。
+(163, 'routing:rule:delete', '路由规则删除', 'API', 3, 11, 1, 1, NULL);
 
 -- API 权限绑定（默认拒绝：未绑定接口一律 403；由 .workbuddy/audit/gen_api_bindings.py 生成）
 INSERT IGNORE INTO ks_api_permission_bindings (id, permission_id, http_method, path_pattern, controller_class, status) VALUES
@@ -492,7 +495,11 @@ INSERT IGNORE INTO ks_api_permission_bindings (id, permission_id, http_method, p
 (239, 84, 'GET', '/api/models/{modelCode}/discount-policies/{policyId}', 'ModelController', 1),
 -- 多维验证·失败归因：与阻塞测试 / 流式测试 / 计费裁判同属「路由规则测试」(116)，
 -- 同一抽屉内并发验证后的归因入口，不应另起权限面。
-(240, 116, 'POST', '/api/routing-rules/{id}/test/diagnose', 'RoutingRuleController', 1);
+(240, 116, 'POST', '/api/routing-rules/{id}/test/diagnose', 'RoutingRuleController', 1),
+-- 路由规则逻辑删除（独立权限点 163）与恢复（只清删除标记、不改启用态，与「更新」同一风险面，绑 114）。
+-- ⚠ 必须并在这个 INSERT 块内：ApiPermissionBindingCoverageTest 只解析首个分号前的内容。
+(241, 163, 'DELETE', '/api/routing-rules/{id}', 'RoutingRuleController', 1),
+(242, 114, 'PUT', '/api/routing-rules/{id}/restore', 'RoutingRuleController', 1);
 
 
 -- 角色授权（OPERATOR 全量 / DEVELOPER 只读；ADMIN 由文件末尾权威块全量授予）
@@ -1057,6 +1064,15 @@ INSERT IGNORE INTO ks_enum_configs (category_id, item_code, item_label, sort_ord
 (29, 'UTC+12:45', 'UTC+12:45 查塔姆群岛',                  36, 1),
 (29, 'UTC+13:00', 'UTC+13:00 萨摩亚（阿皮亚）',            37, 1),
 (29, 'UTC+14:00', 'UTC+14:00 基里巴斯（圣诞岛）',          38, 1);
+
+-- 路由规则删除：OPERATOR 全量（值班要能下线一条误配规则）；DEVELOPER 不给 ——
+-- 写动作，与 routing:rule:create / update 同口径；ADMIN 由文件末尾权威块全量授予。
+INSERT IGNORE INTO ks_role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM ks_roles r
+  CROSS JOIN ks_permissions p
+WHERE r.code = 'OPERATOR'
+  AND p.permission_code = 'routing:rule:delete';
 
 -- ============================================================
 -- 权威授权块（必须保持在文件最后）

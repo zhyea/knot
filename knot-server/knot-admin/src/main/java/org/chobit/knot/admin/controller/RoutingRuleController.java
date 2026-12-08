@@ -155,6 +155,32 @@ public class RoutingRuleController {
     }
 
     /**
+     * 逻辑删除路由规则：不做物理删除，行仍留在列表末尾（浅红底标识）并可恢复。
+     * 删时强制停用，且运行时解析立刻不再命中该规则。
+     */
+    @OperationLog(module = "routing", operation = "DELETE", entityType = "RoutingRule",
+        entityId = "#p0",
+        description = "'删除路由规则'",
+        oldValueSpel = "@routingRuleService.routingRuleAuditSnapshot(#p0)")
+    @DeleteMapping("/{id}")
+    public void delete(@PathVariable Long id) {
+        routingRuleService.deleteRule(id);
+    }
+
+    /**
+     * 恢复已逻辑删除的路由规则：仅清删除标记，{@code status} 保持停用，需显式启用才生效。
+     */
+    @OperationLog(module = "routing", operation = "UPDATE", entityType = "RoutingRule",
+        entityId = "#p0",
+        entityNameAfter = "#result.name()",
+        description = "'恢复路由规则'",
+        newValueSpel = "@routingRuleService.routingRuleAuditSnapshot(#p0)")
+    @PutMapping("/{id}/restore")
+    public RoutingRule restore(@PathVariable Long id) {
+        return routingRuleConverter.toVO(routingRuleService.restoreRule(id));
+    }
+
+    /**
      * Executes routing rule test.
      */
     @PostMapping("/{id}/test")
