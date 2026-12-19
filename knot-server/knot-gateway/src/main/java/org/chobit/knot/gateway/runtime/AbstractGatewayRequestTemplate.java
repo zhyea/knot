@@ -1,7 +1,9 @@
 package org.chobit.knot.gateway.runtime;
 
+import org.chobit.knot.common.constants.AiPayloadFields;
 import org.chobit.knot.common.constants.AuthConstants;
 import org.chobit.knot.common.constants.enums.ModelApiProtocolEnum;
+import org.chobit.knot.common.util.TextSupport;
 import org.chobit.knot.gateway.exception.GatewayAuthException;
 import org.chobit.knot.gateway.exception.GatewayInvalidRequestException;
 import org.chobit.knot.gateway.service.support.ModerationWordResource;
@@ -131,6 +133,7 @@ public abstract class AbstractGatewayRequestTemplate {
         // 上下文与载体先建出来，好让「入口即拒」也有一条响应层事件
         // （头校验失败时不发，数仓就统计不到 401/400 的拒绝量）
         GatewayRequestContext context = new GatewayRequestContext(authorization, ruleCode, traceContext, protocol, stickyKey);
+        context.modelCode(modelCodeOf(requestBody));
         GatewayExchange exchange = new GatewayExchange(requestBody, contentType, http);
         try {
             context.apiKey(validateRequestHeaders(authorization, ruleCode));
@@ -235,6 +238,17 @@ public abstract class AbstractGatewayRequestTemplate {
      */
     protected LongConsumer firstTokenObserver(GatewayRequestContext context) {
         return null;
+    }
+
+    /**
+     * 取请求体 model 字段（供应商模型 model_code 或别名 alias_code，可选）；非字符串或空白视为未传。
+     */
+    private static String modelCodeOf(Map<String, Object> requestBody) {
+        if (requestBody == null) {
+            return null;
+        }
+        Object model = requestBody.get(AiPayloadFields.MODEL);
+        return model instanceof String text ? TextSupport.blankToNull(text) : null;
     }
 
     /**

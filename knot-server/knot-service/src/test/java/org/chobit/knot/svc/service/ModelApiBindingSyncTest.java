@@ -13,6 +13,7 @@ import org.chobit.knot.dal.entity.ProviderAccountEntity;
 import org.chobit.knot.dal.mapper.BillingRuleMapper;
 import org.chobit.knot.dal.mapper.DiscountPolicyMapper;
 import org.chobit.knot.dal.mapper.LogicalModelMapper;
+import org.chobit.knot.dal.mapper.ModelAliasMapper;
 import org.chobit.knot.dal.mapper.ModelApiBindingMapper;
 import org.chobit.knot.dal.mapper.ModelMapper;
 import org.chobit.knot.dal.mapper.ProviderAccountMapper;
@@ -54,6 +55,7 @@ class ModelApiBindingSyncTest {
     private static final Long BINDING_ID = 10L;
 
     private final ModelMapper modelMapper = mock(ModelMapper.class);
+    private final ModelAliasMapper aliasMapper = mock(ModelAliasMapper.class);
     private final DiscountPolicyMapper discountPolicyMapper = mock(DiscountPolicyMapper.class);
     private final ModelApiBindingMapper bindingMapper = mock(ModelApiBindingMapper.class);
     private final AsyncTaskProfileMapper asyncTaskProfileMapper = mock(AsyncTaskProfileMapper.class);
@@ -79,7 +81,7 @@ class ModelApiBindingSyncTest {
     };
 
     private final ModelService service = new ModelService(
-            modelMapper, discountPolicyMapper, new ModelApiBindingSupport(bindingMapper, asyncTaskProfileMapper),
+            modelMapper, aliasMapper, discountPolicyMapper, new ModelApiBindingSupport(bindingMapper, asyncTaskProfileMapper),
             logicalModelMapper, billingRuleMapper, providerAccountMapper,
             modelConverter, trafficPolicySupport, null, null);
 
@@ -94,6 +96,7 @@ class ModelApiBindingSyncTest {
         entity.setBasePath("/ep-1");
 
         when(modelMapper.getById(MODEL_ID)).thenReturn(entity);
+        when(aliasMapper.listByModelCode(any())).thenReturn(List.of());
         when(modelMapper.countByModelCode(any(), eq(MODEL_ID))).thenReturn(0L);
 
         LogicalModelEntity logicalModel = new LogicalModelEntity();
@@ -113,7 +116,7 @@ class ModelApiBindingSyncTest {
         when(modelConverter.toEntity(any(ModelDto.class))).thenAnswer(invocation -> new ModelEntity());
         when(modelConverter.toDto(any(ModelEntity.class))).thenAnswer(invocation -> {
             ModelEntity source = invocation.getArgument(0);
-            return new ModelDto(source.getId(), source.getModelCode(), source.getUpstreamModel(),
+            return new ModelDto(source.getId(), source.getModelCode(), List.of(), source.getUpstreamModel(),
                     source.getProviderAccountCode(), null, null, null, "1.0.0", source.getBasePath(),
                     null, true, "logical-gpt", "billing-1", null, null, List.of(), false, null,
                     source.getCreatedAt(), source.getUpdatedAt());
@@ -168,7 +171,7 @@ class ModelApiBindingSyncTest {
     }
 
     private ModelDto request(List<ModelApiBindingDto> bindings) {
-        return new ModelDto(MODEL_ID, "gpt-4o", "gpt-4o", "acct-1", null, null, "CHAT",
+        return new ModelDto(MODEL_ID, "gpt-4o", List.of(), "gpt-4o", "acct-1", null, null, "CHAT",
                 "1.0.0", "/ep-1", null, true, "logical-gpt", "billing-1",
                 null, null, bindings, false, null, null, null);
     }

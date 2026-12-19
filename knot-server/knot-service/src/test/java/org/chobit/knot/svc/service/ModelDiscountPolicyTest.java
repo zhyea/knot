@@ -44,7 +44,7 @@ class ModelDiscountPolicyTest {
     private final DiscountPolicyMapper discountPolicyMapper = mock(DiscountPolicyMapper.class);
     /** 折扣链路只碰这两个 mapper，其余依赖传 null 即可（与 ModelServiceTest 同法） */
     private final ModelService service = new ModelService(
-            modelMapper, discountPolicyMapper, null, null, null, null, null, null, null, null);
+            modelMapper, null, discountPolicyMapper, null, null, null, null, null, null, null, null);
 
     @Test
     void listRejectsBlankModelCode() {

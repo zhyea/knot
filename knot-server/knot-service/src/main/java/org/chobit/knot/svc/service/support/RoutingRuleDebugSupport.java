@@ -114,7 +114,8 @@ public final class RoutingRuleDebugSupport {
     }
 
     /**
-     * 组装调试请求体：保留调用方提交的字段、剔除 {@code model}（由网关按路由目标覆盖），再补协议缺省 prompt 字段。
+     * 组装调试请求体：保留调用方提交的字段（含可选的 {@code model}，网关据此按供应商模型 model_code 或别名 alias_code 过滤候选），
+     * 再补协议缺省 prompt 字段。
      */
     public static Map<String, Object> buildRequestBody(ModelApiProtocolEnum protocol,
                                                        String prompt,
@@ -123,7 +124,6 @@ public final class RoutingRuleDebugSupport {
         if (requestBody != null && !requestBody.isEmpty()) {
             body.putAll(requestBody);
         }
-        body.remove("model");
         fillDefaultPromptFields(protocol, body, prompt);
         return body;
     }

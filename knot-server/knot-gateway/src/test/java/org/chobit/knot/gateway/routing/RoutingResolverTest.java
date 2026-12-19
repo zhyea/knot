@@ -81,7 +81,7 @@ class RoutingResolverTest {
         baselineConsumerAndRule();
 
         GatewayAuthException error = assertThrows(GatewayAuthException.class,
-                () -> resolver().resolveByRule("bad-key", RULE_CODE, null, null));
+                () -> resolver().resolveByRule("bad-key", RULE_CODE, null, null, null));
 
         assertEquals("Invalid consumer API key", error.getMessage());
     }
@@ -91,7 +91,7 @@ class RoutingResolverTest {
         baselineConsumerAndRule();
 
         GatewayInvalidRequestException error = assertThrows(GatewayInvalidRequestException.class,
-                () -> resolver().resolveByRule(SECRET_KEY, "  ", null, null));
+                () -> resolver().resolveByRule(SECRET_KEY, "  ", null, null, null));
 
         assertEquals("Rule header must not be blank", error.getMessage());
     }
@@ -102,7 +102,7 @@ class RoutingResolverTest {
         cache.consumer = null;
 
         GatewayAuthException error = assertThrows(GatewayAuthException.class,
-                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null));
+                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null));
 
         assertEquals("Consumer API key not found", error.getMessage());
     }
@@ -113,7 +113,7 @@ class RoutingResolverTest {
         cache.consumer = CONVERTER.toConsumerVo(consumerEntity(0));
 
         GatewayAuthException error = assertThrows(GatewayAuthException.class,
-                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null));
+                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null));
 
         assertEquals("Consumer is disabled", error.getMessage());
     }
@@ -124,7 +124,7 @@ class RoutingResolverTest {
         cache.rule = null;
 
         GatewayAuthException error = assertThrows(GatewayAuthException.class,
-                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null));
+                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null));
 
         assertEquals("Routing rule is not available for this consumer", error.getMessage());
     }
@@ -135,7 +135,7 @@ class RoutingResolverTest {
         cache.app = null;
 
         GatewayAuthException error = assertThrows(GatewayAuthException.class,
-                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null));
+                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null));
 
         assertEquals("Bound app not found", error.getMessage());
     }
@@ -146,7 +146,7 @@ class RoutingResolverTest {
         cache.app = CONVERTER.toAppVo(appEntity(0));
 
         GatewayAuthException error = assertThrows(GatewayAuthException.class,
-                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null));
+                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null));
 
         assertEquals("Bound app is disabled", error.getMessage());
     }
@@ -161,7 +161,7 @@ class RoutingResolverTest {
         cache.app = null;
 
         GatewayAuthException error = assertThrows(GatewayAuthException.class,
-                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null));
+                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null));
 
         // 种子 / 直写 SQL 绕过管理端校验时的兜底：可读鉴权失败，而不是 null key 进缓存抛 NPE
         assertEquals("Routing rule has no bound app", error.getMessage());
@@ -227,7 +227,7 @@ class RoutingResolverTest {
         cache.targets = List.of();
 
         GatewayUpstreamException error = assertThrows(GatewayUpstreamException.class,
-                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null));
+                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null));
 
         assertEquals(ProxyErrorCodeEnum.NO_ROUTING_TARGET.code(), error.code());
     }
@@ -239,7 +239,7 @@ class RoutingResolverTest {
         cache.models.put("m1", model(11L, "m1"));
 
         GatewayUpstreamException error = assertThrows(GatewayUpstreamException.class,
-                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, ModelApiProtocolEnum.MESSAGES));
+                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, ModelApiProtocolEnum.MESSAGES, null));
 
         assertEquals(ProxyErrorCodeEnum.NO_ROUTING_TARGET.code(), error.code());
         assertTrue(error.getMessage().contains("MESSAGES"), "错误信息应指出不被支持的协议");
@@ -258,7 +258,7 @@ class RoutingResolverTest {
         cache.models.put("c-model", model(2L, "c-model"));
         cache.models.put("a-model", model(3L, "a-model"));
 
-        List<String> order = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null));
+        List<String> order = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null));
 
         assertEquals(List.of("b-model", "a-model", "c-model"), order,
                 "主目标恒钉首位；其余优先级降序，同优先级按 targetCode 升序");
@@ -273,7 +273,7 @@ class RoutingResolverTest {
         cache.models.put("x-model", model(1L, "x-model"));
         cache.models.put("y-model", model(2L, "y-model"));
 
-        List<String> order = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null));
+        List<String> order = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null));
 
         assertEquals(List.of("x-model", "y-model"), order,
                 "无主目标标记时首行钉首位，其余按策略排——主目标运维契约不依赖 priority 数值");
@@ -289,7 +289,7 @@ class RoutingResolverTest {
         cache.models.put("dup-model", model(1L, "dup-model"));
         cache.models.put("other-model", model(2L, "other-model"));
 
-        List<String> order = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null));
+        List<String> order = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null));
 
         assertEquals(List.of("dup-model", "other-model"), order,
                 "同一路由目标（targetCode + 类型）只保留一条");
@@ -315,7 +315,7 @@ class RoutingResolverTest {
         RoutingResolver leastLoadResolver = new RoutingResolver(cache,
                 new ModelPoolSelection(new Random(42)), store, new ModelLoadKeys("knot:test"), new StickyRouting());
 
-        List<String> order = codes(leastLoadResolver.resolveByRule(SECRET_KEY, RULE_CODE, null, null));
+        List<String> order = codes(leastLoadResolver.resolveByRule(SECRET_KEY, RULE_CODE, null, null, null));
 
         assertEquals(List.of("primary-model", "idle-model", "busy-model"), order,
                 "LEAST_LOAD：主目标不参与负载重排，其余按在途升序");
@@ -334,7 +334,7 @@ class RoutingResolverTest {
         cache.models.put("m1", model(11L, "m1"));
         cache.models.put("m2", model(12L, "m2"));
 
-        ResolvedRouting resolved = resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null);
+        ResolvedRouting resolved = resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null);
 
         assertEquals(List.of("m1", "m2"), codes(resolved), "池内按 PRIORITY 展开：优先级高者先行");
         RoutingRuleTargetDto first = resolved.candidateModels().get(0);
@@ -356,7 +356,7 @@ class RoutingResolverTest {
         cache.models.put("m2", model(12L, "m2"));
         cache.models.put("m3", model(13L, "m3", 0));
 
-        assertEquals(List.of("m2"), codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null)),
+        assertEquals(List.of("m2"), codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null)),
                 "停用条目与停用模型都不进候选链");
     }
 
@@ -367,7 +367,7 @@ class RoutingResolverTest {
         cache.pools.put("pool-a", pool("pool-a", "PRIORITY", null, 0));
 
         GatewayUpstreamException error = assertThrows(GatewayUpstreamException.class,
-                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null));
+                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null));
 
         assertEquals(ProxyErrorCodeEnum.NO_ROUTING_TARGET.code(), error.code(), "停用的池整体不可用");
     }
@@ -385,7 +385,7 @@ class RoutingResolverTest {
         cache.models.put("m3", model(13L, "m3"));
 
         ResolvedRouting resolved = resolver(new FixedStickyRouting("m3"), Map.of())
-                .resolveByRule(SECRET_KEY, RULE_CODE, "sticky-key", null);
+                .resolveByRule(SECRET_KEY, RULE_CODE, "sticky-key", null, null);
 
         assertEquals(List.of("m3", "m1", "m2"), codes(resolved),
                 "粘性只把命中候选置顶为首选，其余保持池策略原序作 failover 链");
@@ -401,7 +401,7 @@ class RoutingResolverTest {
         cache.models.put("m2", model(12L, "m2"));
         cache.models.put("m3", model(13L, "m3"));
 
-        ResolvedRouting resolved = resolver().resolveByRule(SECRET_KEY, RULE_CODE, "sticky-key", null);
+        ResolvedRouting resolved = resolver().resolveByRule(SECRET_KEY, RULE_CODE, "sticky-key", null, null);
 
         assertEquals(List.of("m1", "m2", "m3"), codes(resolved),
                 "粘性未配置（默认关闭）时，即使传了粘性键也按池策略原序");
@@ -423,7 +423,7 @@ class RoutingResolverTest {
         cache.bindings.put(12L, List.of(binding("CHAT_COMPLETIONS", 1)));
         cache.bindings.put(13L, List.of(binding("MESSAGES", 0)));
 
-        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, ModelApiProtocolEnum.MESSAGES));
+        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, ModelApiProtocolEnum.MESSAGES, null));
 
         assertEquals(List.of("m1"), kept, "只保留显式声明且启用该协议绑定的模型；停用绑定不构成声明");
     }
@@ -439,9 +439,146 @@ class RoutingResolverTest {
         cache.models.put("m2", model(12L, "m2"));
         cache.models.put("m3", model(13L, "m3"));
 
-        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null));
+        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null));
 
         assertEquals(List.of("m1", "m2", "m3"), kept, "未识别协议不过滤，保持既有候选链");
+    }
+
+    // ---------- model_code 过滤 ----------
+
+    @Test
+    void filtersDirectModelTargetsByModelCode() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(
+                targetRow("MODEL", "m1", 50, true),
+                targetRow("MODEL", "m2", 40, false),
+                targetRow("MODEL", "m3", 30, false));
+        cache.models.put("m1", model(11L, "m1"));
+        cache.models.put("m2", model(12L, "m2"));
+        cache.models.put("m3", model(13L, "m3"));
+
+        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "m2"));
+
+        assertEquals(List.of("m2"), kept, "只保留 model_code 匹配的直挂目标，其余目标跳过");
+    }
+
+    @Test
+    void filtersPoolCandidatesByModelCodeBeforeSelection() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(targetRow("MODEL_POOL", "pool-a", 50, true));
+        cache.pools.put("pool-a", pool("pool-a", "PRIORITY", null));
+        cache.poolItems.put("pool-a", List.of(poolItem("m1", 30, 1), poolItem("m2", 20, 1), poolItem("m3", 10, 1)));
+        cache.models.put("m1", model(11L, "m1"));
+        cache.models.put("m2", model(12L, "m2"));
+        cache.models.put("m3", model(13L, "m3"));
+
+        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "m2"));
+
+        assertEquals(List.of("m2"), kept, "池内模型同样按 model_code 过滤，过滤后仍按池策略排序");
+    }
+
+    @Test
+    void stickyPreferredModelIsIgnoredWhenFilteredOutByModelCode() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(targetRow("MODEL_POOL", "pool-a", 50, true));
+        cache.pools.put("pool-a", pool("pool-a", "PRIORITY", stickyJson(true)));
+        cache.poolItems.put("pool-a", List.of(poolItem("m1", 30, 1), poolItem("m2", 20, 1)));
+        cache.models.put("m1", model(11L, "m1"));
+        cache.models.put("m2", model(12L, "m2"));
+
+        List<String> kept = codes(resolver(new FixedStickyRouting("m1"), Map.of())
+                .resolveByRule(SECRET_KEY, RULE_CODE, "sticky-key", null, "m2"));
+
+        assertEquals(List.of("m2"), kept, "粘性首选被 model 过滤后不参与候选，仅剩匹配模型");
+    }
+
+    @Test
+    void rejectsWhenNoCandidateMatchesModelCode() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(targetRow("MODEL", "m1", 100, true));
+        cache.models.put("m1", model(11L, "m1"));
+
+        GatewayUpstreamException error = assertThrows(GatewayUpstreamException.class,
+                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "not-exist"));
+
+        assertEquals(ProxyErrorCodeEnum.NO_ROUTING_TARGET.code(), error.code());
+        assertTrue(error.getMessage().contains("not-exist"), "错误信息应指出未命中的 model");
+    }
+
+    @Test
+    void blankModelKeepsWholeCandidateChain() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(
+                targetRow("MODEL", "m1", 50, true),
+                targetRow("MODEL", "m2", 40, false));
+        cache.models.put("m1", model(11L, "m1"));
+        cache.models.put("m2", model(12L, "m2"));
+
+        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "  "));
+
+        assertEquals(List.of("m1", "m2"), kept, "空白 model 视为未传，不过滤候选");
+    }
+
+    // ---------- alias_code 过滤 ----------
+
+    @Test
+    void filtersDirectModelTargetsByAliasCode() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(
+                targetRow("MODEL", "m1", 50, true),
+                targetRow("MODEL", "m2", 40, false));
+        cache.models.put("m1", model(11L, "m1"));
+        cache.models.put("m2", model(12L, "m2"));
+        cache.aliases.put("m2", List.of("gpt-alias"));
+
+        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "gpt-alias"));
+
+        assertEquals(List.of("m2"), kept, "请求体 model 传 alias_code 时命中该别名的直挂模型");
+    }
+
+    @Test
+    void filtersPoolCandidatesByAliasCode() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(targetRow("MODEL_POOL", "pool-a", 50, true));
+        cache.pools.put("pool-a", pool("pool-a", "PRIORITY", null));
+        cache.poolItems.put("pool-a", List.of(poolItem("m1", 30, 1), poolItem("m2", 20, 1)));
+        cache.models.put("m1", model(11L, "m1"));
+        cache.models.put("m2", model(12L, "m2"));
+        cache.aliases.put("m2", List.of("gpt-alias"));
+
+        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "gpt-alias"));
+
+        assertEquals(List.of("m2"), kept, "池内模型同样按 alias_code 过滤");
+    }
+
+    @Test
+    void aliasCodeSharedAcrossModelsKeepsAllMatches() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(
+                targetRow("MODEL", "m1", 50, true),
+                targetRow("MODEL", "m2", 40, false));
+        cache.models.put("m1", model(11L, "m1"));
+        cache.models.put("m2", model(12L, "m2"));
+        cache.aliases.put("m1", List.of("shared-alias"));
+        cache.aliases.put("m2", List.of("shared-alias"));
+
+        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "shared-alias"));
+
+        assertEquals(List.of("m1", "m2"), kept, "别名跨模型可重复，命中多个模型时全部进候选");
+    }
+
+    @Test
+    void rejectsWhenAliasMatchesNoModel() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(targetRow("MODEL", "m1", 100, true));
+        cache.models.put("m1", model(11L, "m1"));
+        cache.aliases.put("m1", List.of("gpt-alias"));
+
+        GatewayUpstreamException error = assertThrows(GatewayUpstreamException.class,
+                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "unknown-alias"));
+
+        assertEquals(ProxyErrorCodeEnum.NO_ROUTING_TARGET.code(), error.code());
+        assertTrue(error.getMessage().contains("unknown-alias"), "错误信息应指出未命中的 alias_code");
     }
 
     // ---------- 上下文与策略 ----------
@@ -453,7 +590,7 @@ class RoutingResolverTest {
         cache.targets = List.of(targetRow("MODEL", "m1", 100, true));
         cache.models.put("m1", model(11L, "m1"));
 
-        ResolvedRouting resolved = resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null);
+        ResolvedRouting resolved = resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, null);
 
         assertEquals(200L, resolved.ruleId());
         assertEquals(RULE_CODE, resolved.ruleCode());
@@ -626,6 +763,7 @@ class RoutingResolverTest {
         private AppConfigVo app;
         private List<RoutingRuleTargetConfigVo> targets = List.of();
         private final Map<String, ModelConfigVo> models = new LinkedHashMap<>();
+        private final Map<String, List<String>> aliases = new LinkedHashMap<>();
         private final Map<String, ModelPoolConfigVo> pools = new LinkedHashMap<>();
         private final Map<String, List<ModelPoolItemConfigVo>> poolItems = new LinkedHashMap<>();
         private final Map<Long, List<ModelApiBindingConfigVo>> bindings = new LinkedHashMap<>();
@@ -635,7 +773,7 @@ class RoutingResolverTest {
             // 构造器参数在 super(...) 里要建方法引用（configQuery::getAppById），javac 会插入
             // Objects.requireNonNull，所以 configQuery 本身不能为 null，只能给一个"字段全空"的实例。
             super(new GatewayConfigQueryService(null, null, null, null, null, null, null, null, null,
-                            null, CONVERTER),
+                            null, null, CONVERTER),
                     new ResourceTrafficPolicySupport(null, null, null, null),
                     // 刷新执行器：本替身覆写了全部读取方法，refreshAfterWrite 永不触发
                     Runnable::run);
@@ -664,6 +802,11 @@ class RoutingResolverTest {
         @Override
         public ModelConfigVo getModelByCode(String modelCode) {
             return models.get(modelCode);
+        }
+
+        @Override
+        public List<String> listModelAliasCodesByModelCode(String modelCode) {
+            return aliases.getOrDefault(modelCode, List.of());
         }
 
         @Override

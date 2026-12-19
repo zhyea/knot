@@ -13,8 +13,7 @@ import {
   parseAsyncTaskAccepted,
   parseStreamJson,
   resultDownloadName,
-  safeParseTemplate,
-  stripModelField
+  safeParseTemplate
 } from "./routingTestPayload";
 
 /**
@@ -95,18 +94,6 @@ describe("parseStreamJson", () => {
 
   it("[DONE] 这类非 JSON 事件也走 error 分支", () => {
     expect(parseStreamJson("data: [DONE]").error).toBeTruthy();
-  });
-});
-
-describe("stripModelField", () => {
-  it("剔除 model，其余字段原样保留", () => {
-    expect(stripModelField({model: "gpt-4o", temperature: 0.2})).toEqual({temperature: 0.2});
-  });
-
-  it("非对象一律给空对象，避免把字符串当请求体发出去", () => {
-    expect(stripModelField(null)).toEqual({});
-    expect(stripModelField("body")).toEqual({});
-    expect(stripModelField(["a"])).toEqual({});
   });
 });
 

@@ -232,7 +232,7 @@ public class RoutingRuleDebugService {
 
     /**
      * 同步 / 流式共用的准备步骤：查规则、校验消费者、校验启用状态、解析目标与协议、
-     * 构造请求体（保留 stream、剔除 model）、生成网关地址与 curl。
+     * 构造请求体（保留 stream 与可选的 model）、生成网关地址与 curl。
      *
      * @param gatewayBaseUrl 网关基地址（管理端配置透传，已归一化）
      */
@@ -254,7 +254,8 @@ public class RoutingRuleDebugService {
         }
         RoutingRuleTargetDto selectedTarget = resolveTestTarget(rule, targetType, targetId);
         ModelApiProtocolEnum protocol = resolveTestProtocol(protocolCode, selectedTarget);
-        // 客户端无需传 model：请求体不带 model，网关按路由目标的上游模型（kb_models.upstream_model）覆盖
+        // 请求体 model 字段可选：传了（供应商模型 model_code 或别名 alias_code）网关只匹配该模型，未传匹配全部候选；
+        // 发往上游的模型标识仍由网关按路由目标的上游模型（kb_models.upstream_model）覆盖
         String model = selectedTarget.targetCode();
         String userPrompt = RoutingRuleDebugSupport.normalizeTestPrompt(prompt);
         Map<String, Object> body = RoutingRuleDebugSupport.buildRequestBody(protocol, userPrompt, requestBody);

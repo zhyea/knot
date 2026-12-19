@@ -49,6 +49,25 @@
           </el-row>
 
           <el-row :gutter="16" class="form-grid">
+            <el-col :span="24">
+              <el-form-item label="别名">
+                <el-select
+                  :model-value="form.aliasCodes"
+                  multiple
+                  filterable
+                  allow-create
+                  default-first-option
+                  :reserve-keyword="false"
+                  placeholder="输入别名后回车添加，可添加多个"
+                  style="width: 100%"
+                  @update:model-value="onAliasCodesChange"
+                />
+                <div class="form-tip">别名在筛选模型时与模型编码等效；同一模型内去重，不同模型可重复。</div>
+              </el-form-item>
+            </el-col>
+          </el-row>
+
+          <el-row :gutter="16" class="form-grid">
             <el-col :span="13">
               <el-form-item label="供应商账户" required>
                 <ProviderAccountTreeSelect
@@ -476,10 +495,14 @@ const resettingForm = ref(false);
 const accountBaseUrl = ref("");
 
 const MODEL_CODE_MAX_LEN = 128;
+const ALIAS_CODE_MAX_LEN = 128;
+const ALIAS_CODE_MAX_COUNT = 20;
 
 interface ModelFormState {
   id: number | string | null;
   modelCode: string;
+  /** 别名码：筛选模型时与 modelCode 等效，同一模型内去重 */
+  aliasCodes: string[];
   /** 上游模型：向上游发起请求时写入请求体 model 参数，与 modelCode 可不同 */
   upstreamModel: string;
   /** 模型级路径前缀（如供应商 endpoint_id），空表示无前缀；上游 host 由供应商账户提供 */
@@ -498,6 +521,7 @@ interface ModelFormState {
 const form = reactive<ModelFormState>({
   id: null,
   modelCode: "",
+  aliasCodes: [],
   upstreamModel: "",
   basePath: "",
   remark: "",
@@ -654,9 +678,32 @@ function formatHourVersion(date: Date): string {
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}${pad(date.getHours())}`;
 }
 
+/** 别名归一：去空白、丢空项、保序去重；长度与数量上限在提交前校验。 */
+function normalizeAliasCodes(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of value) {
+    const code = String(item ?? "").trim();
+    if (!code || seen.has(code)) {
+      continue;
+    }
+    seen.add(code);
+    result.push(code);
+  }
+  return result;
+}
+
+function onAliasCodesChange(value: unknown) {
+  form.aliasCodes = normalizeAliasCodes(value);
+}
+
 function fillForm(row: Row) {
   form.id = row.id;
   form.modelCode = row.modelCode || "";
+  form.aliasCodes = normalizeAliasCodes(row.aliasCodes);
   form.upstreamModel = row.upstreamModel || "";
   form.basePath = row.basePath || "";
   form.remark = row.remark || "";
@@ -751,6 +798,7 @@ async function resetForm(): Promise<boolean> {
     } else {
       form.id = null;
       form.modelCode = "";
+      form.aliasCodes = [];
       form.upstreamModel = "";
       form.basePath = "";
       form.remark = "";
@@ -869,6 +917,18 @@ function validateRequired(showMessage = true) {
     ElMessage.warning(failed[1]);
   }
   if (failed) {
+    return false;
+  }
+  if (form.aliasCodes.some((code) => code.length > ALIAS_CODE_MAX_LEN)) {
+    if (showMessage) {
+      ElMessage.warning(`别名不能超过 ${ALIAS_CODE_MAX_LEN} 个字符`);
+    }
+    return false;
+  }
+  if (form.aliasCodes.length > ALIAS_CODE_MAX_COUNT) {
+    if (showMessage) {
+      ElMessage.warning(`别名最多 ${ALIAS_CODE_MAX_COUNT} 个`);
+    }
     return false;
   }
   if (!selectedLogicalModel.value || !isEnabledLogicalModel(selectedLogicalModel.value)) {
@@ -1162,6 +1222,7 @@ function buildApiBindingsPayload() {
 function buildPayload() {
   return {
     modelCode: form.modelCode?.trim(),
+    aliasCodes: form.aliasCodes,
     upstreamModel: form.upstreamModel?.trim(),
     basePath: form.basePath?.trim() || "",
     remark: form.remark?.trim() || null,

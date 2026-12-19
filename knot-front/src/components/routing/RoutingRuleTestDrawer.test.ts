@@ -349,6 +349,25 @@ describe("RoutingRuleTestDrawer 抽屉编排（模板 ↔ 状态接线）", () =
     expect(toolbarButton(wrapper, "primary")!.attributes("disabled")).toBeUndefined();
   });
 
+  it("请求模板里的 model 原样发往网关（逻辑模型过滤条件）", async () => {
+    vi.mocked(testRoutingRule).mockResolvedValue({
+      status: 200,
+      headers: {},
+      data: { id: "x" }
+    } as never);
+
+    const wrapper = await openDrawer();
+    await setTemplate(wrapper, JSON.stringify({
+      model: "gpt-4o",
+      messages: [{role: "user", content: "hi"}]
+    }));
+    await toolbarButton(wrapper, "primary")!.trigger("click");
+    await flushPromises();
+
+    expect(testRoutingRule).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(testRoutingRule).mock.calls[0][1]).toMatchObject({model: "gpt-4o"});
+  });
+
   it("非流式执行成功后：结果区出现，并自动发起计费裁判", async () => {
     vi.mocked(testRoutingRule).mockResolvedValue({
       status: 200,

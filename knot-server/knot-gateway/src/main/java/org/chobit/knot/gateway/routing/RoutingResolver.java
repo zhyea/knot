@@ -73,13 +73,22 @@ public class RoutingResolver {
      *
      * @param stickyKey 粘性路由键（请求头原值，未传为 null）；仅当目标模型池开启粘性路由时参与池内首选的选择
      * @param protocol  本次请求的接口协议；为 null（未识别协议）时不作过滤，沿用原有候选链
+     * @param model     请求体 model 字段（供应商模型 model_code 或 alias_code，可选）；非空时只保留匹配的候选模型
      */
-    public ResolvedRouting resolveByRule(String secretKey, String ruleCode, String stickyKey, ModelApiProtocolEnum protocol) {
+    public ResolvedRouting resolveByRule(String secretKey, String ruleCode, String stickyKey,
+                                         ModelApiProtocolEnum protocol, String model) {
         RuleAccess access = resolveAccess(secretKey, ruleCode);
         RoutingRuleConfigVo rule = access.rule();
+        String modelCode = StringUtils.trimToNull(model);
         List<RoutingRuleTargetDto> candidates =
-                resolveCandidateModels(rule.ruleCode(), stickyKey, rule.selectionStrategy());
+                resolveCandidateModels(rule.ruleCode(), stickyKey, rule.selectionStrategy(), modelCode);
         if (candidates.isEmpty()) {
+            if (modelCode != null) {
+                throw new GatewayUpstreamException(
+                        "No routing target matches model " + modelCode,
+                        ProxyErrorCodeEnum.NO_ROUTING_TARGET.code()
+                );
+            }
             throw new GatewayUpstreamException(
                     "No enabled routing target is available",
                     ProxyErrorCodeEnum.NO_ROUTING_TARGET.code()
@@ -188,14 +197,15 @@ public class RoutingResolver {
         );
     }
 
-    private List<RoutingRuleTargetDto> resolveCandidateModels(String ruleCode, String stickyKey, String strategyCode) {
+    private List<RoutingRuleTargetDto> resolveCandidateModels(String ruleCode, String stickyKey,
+                                                              String strategyCode, String modelCode) {
         List<RoutingRuleTargetDto> orderedTargets = orderTargets(ruleCode, strategyCode);
         if (orderedTargets.isEmpty()) {
             return List.of();
         }
         List<RoutingRuleTargetDto> candidates = new ArrayList<>();
         for (RoutingRuleTargetDto target : orderedTargets) {
-            candidates.addAll(resolveTargetCandidates(target, stickyKey));
+            candidates.addAll(resolveTargetCandidates(target, stickyKey, modelCode));
         }
         return candidates;
     }
@@ -315,11 +325,13 @@ public class RoutingResolver {
                 .toList();
     }
 
-    private List<RoutingRuleTargetDto> resolveTargetCandidates(RoutingRuleTargetDto target, String stickyKey) {
+    private List<RoutingRuleTargetDto> resolveTargetCandidates(RoutingRuleTargetDto target, String stickyKey,
+                                                               String modelCode) {
         if (RouteTargetTypeEnum.MODEL.code().equals(target.targetType())) {
             // 按存储主键 targetCode 取模型：targetId 是 left join 派生的可空值（目标被删即失效）
             ModelConfigVo model = dataService.getModelByCode(target.targetCode());
-            if (model == null || !EnabledStatusEnum.isEnabled(model.status())) {
+            if (model == null || !EnabledStatusEnum.isEnabled(model.status())
+                    || !matchesModelCode(model, modelCode)) {
                 return List.of();
             }
             return List.of(new RoutingRuleTargetDto(
@@ -342,18 +354,20 @@ public class RoutingResolver {
         if (pool == null || !EnabledStatusEnum.isEnabled(pool.status())) {
             return List.of();
         }
-        return resolvePoolCandidates(pool, target, stickyKey);
+        return resolvePoolCandidates(pool, target, stickyKey, modelCode);
     }
 
     private List<RoutingRuleTargetDto> resolvePoolCandidates(ModelPoolConfigVo pool,
                                                              RoutingRuleTargetDto target,
-                                                             String stickyKey) {
+                                                             String stickyKey,
+                                                             String modelCode) {
         // 池条目只存 model_code，模型实体（含主键 id，下游取凭据/协议绑定用）按 code 从缓存解析
         List<PoolItemCandidate> available = dataService.listModelPoolItemsByPoolCode(pool.poolCode()).stream()
                 .filter(item -> EnabledStatusEnum.isEnabled(item.status()))
                 .map(item -> new PoolItemCandidate(item, dataService.getModelByCode(item.modelCode())))
                 .filter(candidate -> candidate.model() != null
-                        && EnabledStatusEnum.isEnabled(candidate.model().status()))
+                        && EnabledStatusEnum.isEnabled(candidate.model().status())
+                        && matchesModelCode(candidate.model(), modelCode))
                 .toList();
         // 池内选中顺序由模型池的 selection_strategy 决定：首个即本次选中，其余为故障转移候选
         // P8：池内 N 个模型在途值一次性批量预取（redis 档合并为单次 MGET），替代逐个串行 GET
@@ -386,6 +400,15 @@ public class RoutingResolver {
                         pool.poolCode()
                 ))
                 .toList();
+    }
+
+    /** model 过滤：未传时全部候选通过；传了则匹配供应商模型 model_code 或其别名 alias_code。 */
+    private boolean matchesModelCode(ModelConfigVo model, String requested) {
+        if (requested == null) {
+            return true;
+        }
+        return requested.equals(model.modelCode())
+                || dataService.listModelAliasCodesByModelCode(model.modelCode()).contains(requested);
     }
 
     private record PoolItemCandidate(ModelPoolItemConfigVo item, ModelConfigVo model) {

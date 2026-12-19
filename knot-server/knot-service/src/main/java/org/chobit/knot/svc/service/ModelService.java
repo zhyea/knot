@@ -5,9 +5,12 @@ import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
@@ -25,6 +28,7 @@ import org.chobit.knot.svc.dto.provider.DiscountPolicyDto;
 import org.chobit.knot.dal.entity.BillingRuleEntity;
 import org.chobit.knot.dal.entity.DiscountPolicyEntity;
 import org.chobit.knot.dal.entity.LogicalModelEntity;
+import org.chobit.knot.dal.entity.ModelAliasEntity;
 import org.chobit.knot.dal.entity.ModelEntity;
 import org.chobit.knot.dal.entity.ProviderAccountEntity;
 import org.chobit.knot.dal.entity.ProviderModelMappingEntity;
@@ -33,6 +37,7 @@ import org.chobit.knot.common.error.ErrorCode;
 import org.chobit.knot.dal.mapper.BillingRuleMapper;
 import org.chobit.knot.dal.mapper.DiscountPolicyMapper;
 import org.chobit.knot.dal.mapper.LogicalModelMapper;
+import org.chobit.knot.dal.mapper.ModelAliasMapper;
 import org.chobit.knot.dal.mapper.ModelMapper;
 import org.chobit.knot.dal.mapper.ProviderAccountMapper;
 import org.chobit.knot.common.model.PageRequest;
@@ -57,6 +62,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ModelService {
 
+    /** 别名码上限，与 kb_model_aliases.alias_code 列宽一致。 */
+    private static final int ALIAS_CODE_MAX_LENGTH = 128;
+
+    /** 单个模型最多保留的别名数，避免别名列表膨胀成无界输入。 */
+    private static final int ALIAS_CODE_MAX_COUNT = 20;
+
     /** 模型级 Base Path 上限，与 kb_models.base_path 列宽一致。 */
     private static final int BASE_PATH_MAX_LENGTH = 255;
 
@@ -66,6 +77,7 @@ public class ModelService {
     private static final Pattern BASE_PATH_PATTERN = Pattern.compile("^/[A-Za-z0-9._~\\-/]*$");
 
     private final ModelMapper modelMapper;
+    private final ModelAliasMapper modelAliasMapper;
     private final DiscountPolicyMapper discountPolicyMapper;
     private final ModelApiBindingSupport apiBindingSupport;
     private final LogicalModelMapper logicalModelMapper;
@@ -77,6 +89,7 @@ public class ModelService {
     private final UpstreamAdapterCatalog requestAdapterCatalog;
 
     public ModelService(ModelMapper modelMapper,
+                        ModelAliasMapper modelAliasMapper,
                         DiscountPolicyMapper discountPolicyMapper,
                         ModelApiBindingSupport apiBindingSupport,
                         LogicalModelMapper logicalModelMapper,
@@ -87,6 +100,7 @@ public class ModelService {
                         UsageExtractorCatalog usageExtractorCatalog,
                         UpstreamAdapterCatalog requestAdapterCatalog) {
         this.modelMapper = modelMapper;
+        this.modelAliasMapper = modelAliasMapper;
         this.discountPolicyMapper = discountPolicyMapper;
         this.apiBindingSupport = apiBindingSupport;
         this.logicalModelMapper = logicalModelMapper;
@@ -127,8 +141,10 @@ public class ModelService {
             Map<Long, TrafficPolicies> trafficMap =
                     trafficPolicySupport.loadBatch(TrafficResourceTypeEnum.MODEL.code(), ids);
             Map<Long, List<ModelApiBindingDto>> bindingMap = apiBindingSupport.mapByModelIds(ids);
+            Map<String, List<String>> aliasMap = loadAliasMap(entities.stream().map(ModelEntity::getModelCode).toList());
             List<ModelDto> dtos = entities.stream()
-                    .map(entity -> enrich(modelConverter.toDto(entity), trafficMap.get(entity.getId()), bindingMap.get(entity.getId())))
+                    .map(entity -> enrich(modelConverter.toDto(entity), trafficMap.get(entity.getId()),
+                            bindingMap.get(entity.getId()), aliasMap.get(entity.getModelCode())))
                     .collect(Collectors.toList());
             return PageResult.of(dtos, pageInfo.getTotal(), pageRequest.pageNum(), pageRequest.pageSize());
         }
@@ -228,6 +244,7 @@ public class ModelService {
         entity.setUpstreamModel(request.upstreamModel().trim());
         entity.setBasePath(normalizeBasePath(request.basePath()));
         modelMapper.insert(entity);
+        saveAliasCodes(modelCode, request.aliasCodes());
         trafficPolicySupport.save(
                 TrafficResourceTypeEnum.MODEL.code(),
                 entity.getId(),
@@ -257,6 +274,10 @@ public class ModelService {
         entity.setUpstreamModel(request.upstreamModel().trim());
         entity.setBasePath(normalizeBasePath(request.basePath()));
         modelMapper.update(entity);
+        if (!Objects.equals(existing.getModelCode(), modelCode)) {
+            modelAliasMapper.deleteByModelCode(existing.getModelCode());
+        }
+        saveAliasCodes(modelCode, request.aliasCodes());
         trafficPolicySupport.save(
                 TrafficResourceTypeEnum.MODEL.code(),
                 id,
@@ -280,6 +301,7 @@ public class ModelService {
             ModelDto request = new ModelDto(
                     existing.id(),
                     existing.modelCode(),
+                    existing.aliasCodes(),
                     existing.upstreamModel(),
                     existing.providerAccountCode(),
                     existing.providerName(),
@@ -470,7 +492,8 @@ public class ModelService {
      */
     private ModelDto enrich(ModelEntity entity) {
         TrafficPolicies traffic = trafficPolicySupport.load(TrafficResourceTypeEnum.MODEL.code(), entity.getId());
-        ModelDto base = enrich(modelConverter.toDto(entity), traffic, apiBindingSupport.list(entity.getId()));
+        ModelDto base = enrich(modelConverter.toDto(entity), traffic, apiBindingSupport.list(entity.getId()),
+                loadAliasCodes(entity.getModelCode()));
         return withBoundCount(base, boundCount(entity.getModelCode()));
     }
 
@@ -478,6 +501,7 @@ public class ModelService {
         return new ModelDto(
                 base.id(),
                 base.modelCode(),
+                base.aliasCodes(),
                 base.upstreamModel(),
                 base.providerAccountCode(),
                 base.providerName(),
@@ -497,6 +521,66 @@ public class ModelService {
                 base.createdAt(),
                 base.updatedAt()
         );
+    }
+
+    /** 别名归一：去空白、丢空项、单模型内去重；长度与数量都设上限。 */
+    static List<String> normalizeAliasCodes(List<String> aliasCodes) {
+        if (aliasCodes == null || aliasCodes.isEmpty()) {
+            return List.of();
+        }
+        List<String> result = aliasCodes.stream()
+                .map(code -> {
+                    String value = code == null ? "" : code.trim();
+                    if (value.length() > ALIAS_CODE_MAX_LENGTH) {
+                        throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                                "别名不能超过 " + ALIAS_CODE_MAX_LENGTH + " 个字符");
+                    }
+                    return value;
+                })
+                .filter(code -> !code.isEmpty())
+                .distinct()
+                .toList();
+        if (result.size() > ALIAS_CODE_MAX_COUNT) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "别名最多 " + ALIAS_CODE_MAX_COUNT + " 个");
+        }
+        return result;
+    }
+
+    /** 别名整体替换：先删该模型旧别名，再按归一结果写入；跨模型同别名不受影响。 */
+    private void saveAliasCodes(String modelCode, List<String> aliasCodes) {
+        List<String> normalized = normalizeAliasCodes(aliasCodes);
+        modelAliasMapper.deleteByModelCode(modelCode);
+        if (normalized.isEmpty()) {
+            return;
+        }
+        List<ModelAliasEntity> entities = normalized.stream()
+                .map(code -> {
+                    ModelAliasEntity entity = new ModelAliasEntity();
+                    entity.setModelCode(modelCode);
+                    entity.setAliasCode(code);
+                    return entity;
+                })
+                .toList();
+        modelAliasMapper.insertBatch(entities);
+    }
+
+    private List<String> loadAliasCodes(String modelCode) {
+        return modelAliasMapper.listByModelCode(modelCode).stream()
+                .map(ModelAliasEntity::getAliasCode)
+                .toList();
+    }
+
+    /** 列表批量加载别名，按 model_code 分组；无别名的模型取不到 key，由调用方按 null 处理。 */
+    private Map<String, List<String>> loadAliasMap(List<String> modelCodes) {
+        if (modelCodes.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, List<String>> result = new HashMap<>();
+        for (ModelAliasEntity entity : modelAliasMapper.listByModelCodes(modelCodes)) {
+            result.computeIfAbsent(entity.getModelCode(), key -> new ArrayList<>()).add(entity.getAliasCode());
+        }
+        return result;
     }
 
     private static String normalizeModelCode(String modelCode) {
@@ -525,12 +609,14 @@ public class ModelService {
         return result.isEmpty() ? null : result;
     }
 
-    private ModelDto enrich(ModelDto base, TrafficPolicies traffic, List<ModelApiBindingDto> apiBindings) {
+    private ModelDto enrich(ModelDto base, TrafficPolicies traffic, List<ModelApiBindingDto> apiBindings,
+                            List<String> aliasCodes) {
         RateLimitPolicy rate = traffic != null ? traffic.rateLimitPolicy() : null;
         List<QuotaPolicy> quotas = traffic != null ? traffic.quotaPolicies() : List.of();
         return new ModelDto(
                 base.id(),
                 base.modelCode(),
+                base.aliasCodes(),
                 base.upstreamModel(),
                 base.providerAccountCode(),
                 base.providerName(),

@@ -69,13 +69,13 @@ class RoutingRuleDebugSupportTest {
     }
 
     @Test
-    @DisplayName("请求体剔除 model 并保留调用方提交的其它字段")
-    void buildRequestBodyDropsModelAndKeepsSubmittedFields() {
+    @DisplayName("请求体保留可选的 model 与调用方提交的其它字段")
+    void buildRequestBodyKeepsModelAndSubmittedFields() {
         Map<String, Object> body = RoutingRuleDebugSupport.buildRequestBody(
             ModelApiProtocolEnum.CHAT_COMPLETIONS, PROMPT,
-            Map.of("model", "gpt-4o", "temperature", 0.2d, "stream", true));
+            Map.of("model", "knot-chat-premium", "temperature", 0.2d, "stream", true));
 
-        assertFalse(body.containsKey("model"), "model 必须剔除：网关按路由目标覆盖，客户端传了会打架");
+        assertEquals("knot-chat-premium", body.get("model"), "model 是逻辑模型过滤条件，必须原样保留");
         assertEquals(Double.valueOf(0.2d), body.get("temperature"));
         assertEquals(Boolean.TRUE, body.get("stream"), "stream 必须保留，否则流式调试退化成同步");
         assertEquals(PROMPT, readPath(body, "messages[0].content"));

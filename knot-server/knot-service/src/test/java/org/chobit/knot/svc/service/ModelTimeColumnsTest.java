@@ -7,6 +7,7 @@ import org.chobit.knot.dal.mapper.AsyncTaskProfileMapper;
 import org.chobit.knot.dal.mapper.BillingRuleMapper;
 import org.chobit.knot.dal.mapper.DiscountPolicyMapper;
 import org.chobit.knot.dal.mapper.LogicalModelMapper;
+import org.chobit.knot.dal.mapper.ModelAliasMapper;
 import org.chobit.knot.dal.mapper.ModelApiBindingMapper;
 import org.chobit.knot.dal.mapper.ModelMapper;
 import org.chobit.knot.dal.mapper.ProviderAccountMapper;
@@ -42,6 +43,7 @@ class ModelTimeColumnsTest {
     private static final LocalDateTime UPDATED_AT = LocalDateTime.of(2026, 11, 9, 18, 5, 42);
 
     private final ModelMapper modelMapper = mock(ModelMapper.class);
+    private final ModelAliasMapper aliasMapper = mock(ModelAliasMapper.class);
     private final DiscountPolicyMapper discountPolicyMapper = mock(DiscountPolicyMapper.class);
     private final ModelApiBindingMapper bindingMapper = mock(ModelApiBindingMapper.class);
     private final AsyncTaskProfileMapper asyncTaskProfileMapper = mock(AsyncTaskProfileMapper.class);
@@ -61,7 +63,7 @@ class ModelTimeColumnsTest {
     };
 
     private final ModelService service = new ModelService(
-            modelMapper, discountPolicyMapper, new ModelApiBindingSupport(bindingMapper, asyncTaskProfileMapper),
+            modelMapper, aliasMapper, discountPolicyMapper, new ModelApiBindingSupport(bindingMapper, asyncTaskProfileMapper),
             mock(LogicalModelMapper.class), mock(BillingRuleMapper.class), mock(ProviderAccountMapper.class),
             modelConverter, trafficPolicySupport, null, null);
 
@@ -76,10 +78,11 @@ class ModelTimeColumnsTest {
         entity.setCreatedAt(CREATED_AT);
         entity.setUpdatedAt(UPDATED_AT);
         when(modelMapper.getById(MODEL_ID)).thenReturn(entity);
+        when(aliasMapper.listByModelCode(any())).thenReturn(List.of());
 
         when(modelConverter.toDto(any(ModelEntity.class))).thenAnswer(invocation -> {
             ModelEntity source = invocation.getArgument(0);
-            return new ModelDto(source.getId(), source.getModelCode(), source.getUpstreamModel(),
+            return new ModelDto(source.getId(), source.getModelCode(), List.of(), source.getUpstreamModel(),
                     source.getProviderAccountCode(), null, null, null, "1.0.0", "/ep-1",
                     null, true, "logical-gpt", null, null, List.<QuotaPolicy>of(),
                     List.of(), false, null,

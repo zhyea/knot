@@ -2,6 +2,8 @@ package org.chobit.knot.svc.service;
 
 import org.chobit.knot.dal.mapper.AppMapper;
 import org.chobit.knot.dal.mapper.BillingRuleMapper;
+import org.chobit.knot.dal.entity.ModelAliasEntity;
+import org.chobit.knot.dal.mapper.ModelAliasMapper;
 import org.chobit.knot.dal.mapper.ModelApiBindingMapper;
 import org.chobit.knot.dal.mapper.ModelMapper;
 import org.chobit.knot.dal.mapper.ModelPoolMapper;
@@ -40,6 +42,7 @@ public class GatewayConfigQueryService {
     private final RoutingRuleMapper routingRuleMapper;
     private final RoutingRuleTargetMapper routingRuleTargetMapper;
     private final ModelMapper modelMapper;
+    private final ModelAliasMapper modelAliasMapper;
     private final ModelPoolMapper modelPoolMapper;
     private final ProviderAccountMapper providerAccountMapper;
     private final ProviderCredentialMapper providerCredentialMapper;
@@ -52,6 +55,7 @@ public class GatewayConfigQueryService {
                                      RoutingRuleMapper routingRuleMapper,
                                      RoutingRuleTargetMapper routingRuleTargetMapper,
                                      ModelMapper modelMapper,
+                                     ModelAliasMapper modelAliasMapper,
                                      ModelPoolMapper modelPoolMapper,
                                      ProviderAccountMapper providerAccountMapper,
                                      ProviderCredentialMapper providerCredentialMapper,
@@ -63,6 +67,7 @@ public class GatewayConfigQueryService {
         this.routingRuleMapper = routingRuleMapper;
         this.routingRuleTargetMapper = routingRuleTargetMapper;
         this.modelMapper = modelMapper;
+        this.modelAliasMapper = modelAliasMapper;
         this.modelPoolMapper = modelPoolMapper;
         this.providerAccountMapper = providerAccountMapper;
         this.providerCredentialMapper = providerCredentialMapper;
@@ -93,6 +98,16 @@ public class GatewayConfigQueryService {
 
     public ModelConfigVo getModelByCode(String modelCode) {
         return converter.toModelVo(modelMapper.getByCode(modelCode));
+    }
+
+    /**
+     * 供应商模型别名码：请求体 model 传 alias_code 时，网关用它筛出对应候选模型。
+     * 别名随模型业务码走，单模型内去重、跨模型可重复。
+     */
+    public List<String> listModelAliasCodesByModelCode(String modelCode) {
+        return modelAliasMapper.listByModelCode(modelCode).stream()
+                .map(ModelAliasEntity::getAliasCode)
+                .toList();
     }
 
     public ModelPoolConfigVo getModelPoolById(Long id) {

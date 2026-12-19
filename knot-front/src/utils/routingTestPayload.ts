@@ -140,15 +140,6 @@ export function extractField(node: unknown, key: string): string {
   return results.join("");
 }
 
-/** 客户端无需传 model：请求体的 model 由网关按路由目标的上游模型覆盖，这里一律剔除。 */
-export function stripModelField(body: unknown): Dict {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return {};
-  }
-  const {model: _ignored, ...rest} = body as Dict;
-  return rest;
-}
-
 /** 模板文本 → 请求体对象；空文本给 `{}`，非法 JSON 由 `error` 表达（调用方据此提示而不是发空体）。 */
 export function safeParseTemplate(text: unknown): { value: unknown; error: unknown } {
   return parseJsonResult(text, {});

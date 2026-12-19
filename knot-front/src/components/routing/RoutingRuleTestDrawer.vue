@@ -497,7 +497,6 @@ import {
   isImageSource,
   parseAsyncTaskAccepted,
   resultDownloadName,
-  stripModelField,
   type ImageResult
 } from "@/utils/routingTestPayload";
 import {
@@ -1324,11 +1323,11 @@ async function runBufferedTest(requestBody: Dict, target: RoutingTarget | null, 
   try {
     const response = await testRoutingRule(
       requestUrl.value,
-      stripModelField(requestBody),
+      requestBody,
       buildRequestHeaders("application/json")
     );
     responseHeaders.value = response.headers || {};
-    const gatewayBody = stripModelField(requestBody);
+    const gatewayBody = requestBody;
     const accepted = parseAsyncTaskAccepted(response.status, response.data);
     testResult.value = {
       status: RoutingTestStatus.SUCCESS,
@@ -1393,7 +1392,7 @@ async function runStreamingTest(requestBody: Dict, target: RoutingTarget | null,
   };
 
   try {
-    const gatewayBody = stripModelField(requestBody);
+    const gatewayBody = requestBody;
     const stream = await testRoutingRuleStream(
       requestUrl.value,
       gatewayBody,
@@ -1439,7 +1438,7 @@ async function runStreamingTest(requestBody: Dict, target: RoutingTarget | null,
       }
       // 停止前若 knot_extend 已到手（[DONE] 已过）仍可判；否则无被告，不展示裁判区
       if (testBillingVerify.value && knotExtend.value) {
-        void triggerBillingVerdict(stripModelField(requestBody), true);
+        void triggerBillingVerdict(requestBody, true);
       }
     } else {
       responseTab.value = "body";

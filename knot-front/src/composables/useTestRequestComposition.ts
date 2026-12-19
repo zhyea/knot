@@ -2,7 +2,7 @@ import {computed, reactive, ref, type ComputedRef, type Ref} from "vue";
 import {ElMessage} from "element-plus";
 import type {Dict} from "@/types";
 import {formatJson, formatJsonText, stringifyJson} from "@/utils/format";
-import {safeParseTemplate, stripModelField} from "@/utils/routingTestPayload";
+import {safeParseTemplate} from "@/utils/routingTestPayload";
 
 /** 网关基址：请求 URL 与 curl 预览共用同一份，避免两处各读一次 env */
 const GATEWAY_BASE_URL = import.meta.env.VITE_GATEWAY_BASE_URL || "http://127.0.0.1:9090";
@@ -305,7 +305,7 @@ export function useTestRequestComposition(ctx: TestRequestCompositionContext) {
     }
     const parsed = safeParseTemplate(requestBody);
     const base = parsed.error ? {} : parsed.value;
-    templateStore[slotKey] = formatJson(stripModelField(base));
+    templateStore[slotKey] = formatJson(base);
   }
 
   /**

@@ -10,6 +10,7 @@ import org.chobit.knot.svc.vo.gateway.ModelApiBindingConfigVo;
 import org.mapstruct.factory.Mappers;
 import org.chobit.knot.dal.mapper.AppMapper;
 import org.chobit.knot.dal.mapper.BillingRuleMapper;
+import org.chobit.knot.dal.mapper.ModelAliasMapper;
 import org.chobit.knot.dal.mapper.ModelApiBindingMapper;
 import org.chobit.knot.dal.mapper.ModelMapper;
 import org.chobit.knot.dal.mapper.ModelPoolMapper;
@@ -147,6 +148,7 @@ class AsyncTaskSubmitStampTest {
                             nullProxy(RoutingRuleMapper.class),
                             nullProxy(RoutingRuleTargetMapper.class),
                             nullProxy(ModelMapper.class),
+                            nullProxy(ModelAliasMapper.class),
                             nullProxy(ModelPoolMapper.class),
                             nullProxy(ProviderAccountMapper.class),
                             nullProxy(ProviderCredentialMapper.class),

@@ -157,7 +157,7 @@ class AsyncTaskCompletionUsageTest {
 
         private StubDataService() {
             super(new GatewayConfigQueryService(null, null, null, null, null, null,
-                    null, null, null, null, null), null, Runnable::run);
+                    null, null, null, null, null, null), null, Runnable::run);
         }
 
         @Override

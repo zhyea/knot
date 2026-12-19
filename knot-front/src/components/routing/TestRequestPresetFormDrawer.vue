@@ -86,7 +86,7 @@
           <div class="section-head">
             <div>
               <h3>请求体</h3>
-              <p>维护完整、具体的请求体 JSON；调试面板按当前目标覆盖 model 字段。</p>
+              <p>维护完整、具体的请求体 JSON；model 字段可选，填供应商模型 model_code 时只匹配该模型，不填则匹配规则全部候选。</p>
             </div>
           </div>
           <el-form-item label-width="0">

@@ -30,6 +30,12 @@ public class GatewayRequestContext {
      */
     private final String stickyKey;
     /**
+     * 请求体 model 字段（供应商模型 model_code 或别名 alias_code，可选，已 trim）；未传为 null。
+     * 只在解析路由候选时用于按 model_code / alias_code 过滤，不改变发往上游的模型标识。
+     */
+    @Setter
+    private String modelCode;
+    /**
      * 请求进入网关模板处理的时刻（{@link System#currentTimeMillis()}），构造时固定。
      * 首 token 响应时间（响应头 {@code X-Knot-First-Token-Time}）的测量起点：
      * 端到端口径，含鉴权、路由解析、插件、频控与上游首字节，重试/failover 耗时亦计入。

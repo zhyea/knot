@@ -155,6 +155,22 @@ describe("RoutingRuleBatchTestDrawer 接线", () => {
     expect(detail).toContain("复核不可用");
   });
 
+  it("预设请求体里的 model 原样发往网关（逻辑模型过滤条件）", async () => {
+    presetApi.mockResolvedValue({
+      requestBody: "{\"model\":\"gpt-4o\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}"
+    } as never);
+    gatewayApi.mockResolvedValue({status: 200, data: {}, headers: {}} as never);
+
+    const wrapper = await openDrawer();
+    await buttonByText(wrapper, "全选").trigger("click");
+    await buttonByText(wrapper, "开始验证").trigger("click");
+    await flushPromises();
+    await flushPromises();
+
+    expect(gatewayApi).toHaveBeenCalledTimes(2);
+    expect(gatewayApi.mock.calls[0][1]).toMatchObject({model: "gpt-4o"});
+  });
+
   it("缺少密钥时给出禁用原因，不发任何请求", async () => {
     const wrapper = mount(RoutingRuleBatchTestDrawer, {
       props: {modelValue: false, ruleId: 1, ruleName: "规则A", ruleCode: "r1", secretKey: ""}

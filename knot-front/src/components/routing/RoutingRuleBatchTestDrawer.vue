@@ -199,7 +199,7 @@ import {gatewayBaseUrl} from "@/composables/useTestRequestComposition";
 import {useDebugCapabilities} from "@/composables/useDebugCapabilities";
 import {useEnumOptions} from "@/composables/useEnumOptions";
 import {runWithConcurrency} from "@/utils/concurrency";
-import {isAbortError, safeParseTemplate, stripModelField} from "@/utils/routingTestPayload";
+import {isAbortError, safeParseTemplate} from "@/utils/routingTestPayload";
 import {serializeBody} from "@/utils/routingTestError";
 import {displayText} from "@/utils/format";
 import type {Dict} from "@/types";
@@ -517,7 +517,7 @@ async function runCase(item: BatchCase, signal: AbortSignal): Promise<void> {
       item.errorMessage = "预设请求体不是合法 JSON，未发出请求";
       return;
     }
-    const body = stripModelField((parsed.value || {}) as Dict);
+    const body = (parsed.value || {}) as Dict;
     item.requestBody = body;
     const response = await testRoutingRule(
       requestUrlOf(item.protocol),

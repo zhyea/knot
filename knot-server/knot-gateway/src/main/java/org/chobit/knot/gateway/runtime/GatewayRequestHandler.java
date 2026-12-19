@@ -166,7 +166,8 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
 
     @Override
     protected ResolvedRouting resolveRouting(GatewayRequestContext context) {
-        return routingResolver.resolveByRule(context.apiKey(), context.ruleCode(), context.stickyKey(), context.protocol());
+        return routingResolver.resolveByRule(context.apiKey(), context.ruleCode(), context.stickyKey(),
+                context.protocol(), context.modelCode());
     }
 
     @Override

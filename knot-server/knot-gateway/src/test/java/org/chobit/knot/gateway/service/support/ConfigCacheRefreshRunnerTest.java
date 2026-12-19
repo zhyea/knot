@@ -192,7 +192,7 @@ class ConfigCacheRefreshRunnerTest {
     private static final class EmptyQuery extends GatewayConfigQueryService {
 
         private EmptyQuery() {
-            super(null, null, null, null, null, null, null, null, null, null, null);
+            super(null, null, null, null, null, null, null, null, null, null, null, null);
         }
     }
 }
