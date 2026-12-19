@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.chobit.knot.dal.mapper.ModelAliasMapper">
+
+    <sql id="AliasSelectColumns">
+        id, model_code, alias_code, created_at, updated_at
+    </sql>
+
+    <select id="listByModelCode" resultType="org.chobit.knot.dal.entity.ModelAliasEntity">
+        select <include refid="AliasSelectColumns"/>
+        from kb_model_aliases
+        where model_code = #{modelCode}
+        order by id asc
+    </select>
+
+    <select id="listByModelCodes" resultType="org.chobit.knot.dal.entity.ModelAliasEntity">
+        select <include refid="AliasSelectColumns"/>
+        from kb_model_aliases
+        where model_code in
+        <foreach collection="modelCodes" item="code" open="(" separator="," close=")">
+            #{code}
+        </foreach>
+        order by model_code asc, id asc
+    </select>
+
+    <insert id="insertBatch">
+        insert into kb_model_aliases(model_code, alias_code) values
+        <foreach collection="entities" item="item" separator=",">
+            (#{item.modelCode}, #{item.aliasCode})
+        </foreach>
+    </insert>
+
+    <delete id="deleteByModelCode">
+        delete from kb_model_aliases where model_code = #{modelCode}
+    </delete>
+
+</mapper>
