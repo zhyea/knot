@@ -111,7 +111,8 @@
     0 as disabled,
     json_object('baseUrl', pa.base_url,
     'providerCode', pa.provider_code,
-    'providerName', COALESCE(p.name, pa.provider_code)) as meta
+    'providerName', COALESCE(p.name, pa.provider_code),
+    'accountType', pa.account_type) as meta
     from kb_provider_accounts pa
     left join kb_providers p on p.code = pa.provider_code
     where 1 = 1
@@ -130,7 +131,8 @@
     (case when pa.status = 1 then 0 else 1 end) as disabled,
     json_object('baseUrl', pa.base_url,
     'providerCode', pa.provider_code,
-    'providerName', COALESCE(p.name, pa.provider_code)) as meta
+    'providerName', COALESCE(p.name, pa.provider_code),
+    'accountType', pa.account_type) as meta
     from kb_provider_accounts pa
     left join kb_providers p on p.code = pa.provider_code
     where pa.code in

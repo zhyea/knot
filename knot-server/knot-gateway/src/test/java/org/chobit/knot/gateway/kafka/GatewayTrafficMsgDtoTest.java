@@ -54,6 +54,7 @@ class GatewayTrafficMsgDtoTest {
         assertEquals("gpt-4o-2024-07-18", message.hit().upstreamModelCode(),
                 "供应商模型 code 取写向上游请求体的标识");
         assertNull(message.hit().poolCode(), "规则直挂模型没有来源池");
+        assertNull(message.hit().providerAccountType(), "未写账户类型属性时字段缺席");
         assertEquals("MODEL", message.routing().targetType());
     }
 
@@ -399,6 +400,22 @@ class GatewayTrafficMsgDtoTest {
 
         assertEquals("https://openai.example/v1/chat/completions", message.hit().upstreamUrl(),
                 "命中目标带完整上游地址");
+    }
+
+    @Test
+    void hitCarriesProviderAccountType() {
+        // 账户类型随实际承接账户落到 hit，数仓按类型统计成本 / 可用率
+        GatewayRequestContext context = context();
+        context.putAttribute(GatewayRequestHandler.HIT_TARGET_ATTRIBUTE,
+                target("gpt-4o", "gpt-4o-2024-07-18", 1, true));
+        context.putAttribute(GatewayRequestHandler.HIT_TARGET_ACCOUNT_TYPE_ATTRIBUTE, "POOL");
+        context.routing(routing(target("gpt-4o", "gpt-4o-2024-07-18", 1, true)));
+
+        GatewayTrafficMsgDto message = GatewayTrafficMsgDto.of(context, null, null, null, null);
+
+        assertEquals("POOL", message.hit().providerAccountType());
+        String json = JsonKit.toJson(message);
+        assertTrue(json.contains("\"provider_account_type\":\"POOL\""), json);
     }
 
     @Test

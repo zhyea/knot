@@ -94,6 +94,13 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
     public static final String HIT_TARGET_URL_ATTRIBUTE = "hitTargetUrl";
 
     /**
+     * 请求上下文属性：本次请求实际命中目标的供应商账户类型编码（{@code ProviderAccountTypeEnum}），
+     * 与 {@link #HIT_TARGET_ATTRIBUTE} 同一写入点；取自本次尝试的 {@code UpstreamRequestContext#provider()}，
+     * 账户缺失时为 {@code null}。由流量事件 {@code hit.provider_account_type} 带出，供数仓按类型统计。
+     */
+    public static final String HIT_TARGET_ACCOUNT_TYPE_ATTRIBUTE = "hitTargetAccountType";
+
+    /**
      * 请求上下文属性：本次请求成功记账用的流量检查上下文（{@code TrafficCheckContext}）。
      * 非流式在候选成功后同步记账；流式在流写完后由 {@code streamResponse} 的收尾回调补记。
      */
@@ -351,6 +358,7 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
                 // 命中目标入上下文：首 token 观察者据此把慢信号归属到本候选（异常路径无首 token）
                 context.putAttribute(HIT_TARGET_ATTRIBUTE, candidate);
                 context.putAttribute(HIT_TARGET_URL_ATTRIBUTE, result.upstreamUrl());
+                context.putAttribute(HIT_TARGET_ACCOUNT_TYPE_ATTRIBUTE, hitAccountTypeOf(context));
                 context.putAttribute(TRAFFIC_CONTEXT_ATTRIBUTE, trafficContext);
                 // 置位放在 map 的最后一行：前面任何一步抛错都还能由 doFinally 兜底释放。
                 releaseDeferred.set(deferredToStream);
@@ -755,6 +763,18 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
             }
             tracker.recordSlow(policy, ruleCode, hit.targetCode(), elapsed, System.currentTimeMillis());
         };
+    }
+
+    /**
+     * 本次命中目标所用账户的类型编码：取自本次尝试构建并挂到请求上下文上的 {@code UpstreamRequestContext}；
+     * 上下文缺失或账户投影为空时返回 {@code null}，事件 hit 中该字段随之省略。
+     */
+    private static String hitAccountTypeOf(GatewayRequestContext context) {
+        Object upstream = context.attribute(ATTR_UPSTREAM_CONTEXT);
+        if (upstream instanceof UpstreamRequestContext upstreamContext && upstreamContext.provider() != null) {
+            return upstreamContext.provider().accountType();
+        }
+        return null;
     }
 
     private boolean isEventStream(String value) {

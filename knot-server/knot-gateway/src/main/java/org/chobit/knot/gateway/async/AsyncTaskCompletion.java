@@ -9,6 +9,7 @@ import org.chobit.knot.adapter.upstream.UpstreamRequestContext;
 import org.chobit.knot.common.util.JsonKit;
 import org.chobit.knot.svc.dto.async.AsyncTaskDto;
 import org.chobit.knot.svc.vo.gateway.ModelConfigVo;
+import org.chobit.knot.svc.vo.gateway.ProviderAccountConfigVo;
 import org.chobit.knot.gateway.exception.GatewayUpstreamException;
 import org.chobit.knot.gateway.kafka.KafkaPublisher;
 import org.chobit.knot.gateway.kafka.msg.GatewayTrafficMsgDto;
@@ -200,6 +201,12 @@ public class AsyncTaskCompletion implements AsyncTaskSettlementPort {
                 null, null, context.providerAccountCode(), 0, false, context.poolCode());
         requestContext.putAttribute(GatewayRequestHandler.HIT_TARGET_ATTRIBUTE, target);
         requestContext.putAttribute(GatewayRequestHandler.HIT_TARGET_URL_ATTRIBUTE, context.upstreamUrl());
+        ProviderAccountConfigVo provider = context.providerAccountCode() == null ? null
+                : dataService.getProviderAccountByCode(context.providerAccountCode());
+        if (provider != null) {
+            requestContext.putAttribute(GatewayRequestHandler.HIT_TARGET_ACCOUNT_TYPE_ATTRIBUTE,
+                    provider.accountType());
+        }
         requestContext.putAttribute(TaskTrace.ATTRIBUTE, trace);
         Map<String, Object> requestBody = JsonKit.fromJson(task.requestJson(),
                 new TypeReference<Map<String, Object>>() {

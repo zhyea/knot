@@ -19,6 +19,7 @@ import org.chobit.knot.gateway.runtime.GatewayTraceContext;
 import org.chobit.knot.svc.converter.GatewayConfigConverter;
 import org.chobit.knot.svc.service.GatewayConfigQueryService;
 import org.chobit.knot.svc.vo.gateway.ModelConfigVo;
+import org.chobit.knot.svc.vo.gateway.ProviderAccountConfigVo;
 import org.mapstruct.factory.Mappers;
 import org.chobit.knot.gateway.service.GatewayConfigCacheService;
 import org.chobit.knot.svc.service.support.ResourceTrafficPolicySupport;
@@ -129,6 +130,22 @@ class AsyncTaskCompletionTraceTest {
     }
 
     /**
+     * 查询事件同样带 hit 账户类型：按任务上下文里的账户码回查后写入事件属性。
+     */
+    @Test
+    void queryEventCarriesHitAccountType() {
+        AsyncTaskContext context = contextOf(GatewayTraceContext.fromTraceparent(SUBMIT_TRACEPARENT));
+        AsyncTaskDto task = taskOf("tk_type");
+
+        completion.publishQuery(task, context, 1, null);
+
+        GatewayTrafficMsgDto msg = publisher.messages.get(0);
+        assertEquals("pa-1", msg.hit().providerAccountCode());
+        assertEquals("POOL", msg.hit().providerAccountType(),
+                "异步查询事件按账户码回查账户类型，数仓按类型归因异步成本");
+    }
+
+    /**
      * 提交时没留下可解析的 traceparent（脏数据 / 老任务）时，坐标退化为新生成——
      * 但 requestId 仍然沿用，不能让同一笔任务连「我方请求编号」都分裂。
      */
@@ -214,6 +231,13 @@ class AsyncTaskCompletionTraceTest {
         @Override
         public ModelConfigVo getModelByCode(String modelCode) {
             return null;
+        }
+
+        @Override
+        public ProviderAccountConfigVo getProviderAccountByCode(String code) {
+            return code == null ? null
+                    : new ProviderAccountConfigVo(1L, "provider-1", "供应商", code, "POOL",
+                    "https://upstream.example", 1, null, null);
         }
     }
 

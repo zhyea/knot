@@ -18,6 +18,7 @@
 import {computed, onMounted, ref, watch, type PropType} from "vue";
 import TreeSelect from "../common/TreeSelect.vue";
 import {listProviderAccountOptions} from "@/api/options";
+import {useEnumOptions} from "@/composables/useEnumOptions";
 import type {OptionItem, ProviderAccountMeta, TreeNodeOption} from "@/types";
 
 defineOptions({inheritAttrs: false});
@@ -44,6 +45,16 @@ const props = defineProps({
 const emit = defineEmits(["update:modelValue", "change"]);
 
 const ACCOUNT_PAGE_SIZE = 50;
+
+const {labelOf} = useEnumOptions();
+
+/** 子行展示「账户码（类型）」；类型未加载或缺失时只显示账户码。 */
+function accountLabel(item: OptionItem<ProviderAccountMeta>): string {
+  const code = String(item.value);
+  const type = item.meta?.accountType;
+  const typeLabel = type ? labelOf("ProviderAccountTypeEnum", type, "") : "";
+  return typeLabel && typeLabel !== type ? `${code}（${typeLabel}）` : code;
+}
 
 const loading = ref(false);
 const enabledItems = ref<OptionItem<ProviderAccountMeta>[]>([]);
@@ -79,8 +90,8 @@ const treeOptions = computed<TreeNodeOption<ProviderAccountMeta>[]>(() => {
     }
     parent.children.push({
       value: item.value,
-      // 子行只展示账户编码（供应商信息由父行承载；robin 2026-10-22 拍板）
-      label: String(item.value),
+      // 子行展示账户编码与类型标签（供应商信息由父行承载，robin 2026-10-22 拍板）
+      label: accountLabel(item),
       disabled: item.disabled === true,
       meta: item.meta ?? null
     });

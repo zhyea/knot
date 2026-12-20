@@ -73,7 +73,7 @@ public class AsyncTaskQueryClient implements AsyncTaskQueryPort {
                 new ModelRef(model.id(), model.modelCode(), model.upstreamModel(),
                         model.basePath(), model.billingRuleCode(), model.modelFamilyCode()),
                 new ProviderAccountRef(provider.id(), provider.code(), provider.baseUrl(),
-                        provider.providerCode()),
+                        provider.providerCode(), provider.accountType()),
                 credentialSupport.toAuthConfig(credential == null ? null : credential.encryptedConfig()),
                 null,
                 context.traceparent(),

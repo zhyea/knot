@@ -26,7 +26,7 @@ import java.util.Map;
 
 /**
  * 网关流量事件（单条消息）：一次客户端请求从入口到终态的完整事实，在请求终态发出（非流式记账后、流式响应写完的 finally、异常路径的 catch）；入口即拒也发一条，{@code routing} 与 {@code hit} 为 null、{@code error.stage} 为 {@code header_validate}。
- * 携带路由维度快照（业务码与 username，无主键 id / secretKey）与处置结果（真正请求的模型 + 结果 / 用量 / 计费 / 错误 / 上游调用明细），由 {@code traceId} 自关联；{@code hit} 取实际调用上游的候选，池命中带 {@code poolCode}。
+ * 携带路由维度快照（业务码与 username，无主键 id / secretKey）与处置结果（真正请求的模型 + 结果 / 用量 / 计费 / 错误 / 上游调用明细），由 {@code traceId} 自关联；{@code hit} 取实际调用上游的候选，池命中带 {@code poolCode}，并带实际承接账户的类型 {@code provider_account_type}（数仓按类型统计）。
  * 用量三视图单向派生：{@code upstream_usage}（原文透传）→ {@code usage}（归一化 + 计费属性，分档键随 {@code usage.attributes} 给出）→ {@code billing}（按规则算价）；{@code trace_id} 为可继承的追踪 id，{@code request_id} 为网关入口生成（32 位 hex），{@code attempts[].upstream_request_id} 为上游返回。
  * 异步请求发 1 + N 条事件（{@code create} 1 次 + {@code query} N 次），靠 {@code task_code} 归组、{@code task_phase} / {@code task_terminal} 区分；数仓聚合：客户端请求数取 {@code where task_phase is null or task_phase = 'submit'}，计费金额与失败率取 {@code where task_phase is null or task_terminal = true}，上游调用数不加条件。
  */
@@ -127,6 +127,7 @@ public record GatewayTrafficMsgDto(String schema,
      * @param modelCode           KB 侧模型业务码（也是响应头 X-Knot-Model 的值）
      * @param upstreamModelCode   实际写入请求体 model 的上游标识（可能与前者不同）
      * @param providerAccountCode 供应商账户业务码
+     * @param providerAccountType 供应商账户类型编码（{@code ProviderAccountTypeEnum}）；数仓按类型统计成本 / 可用率
      * @param poolCode            来源模型池业务码；规则直挂模型为 null（池内命中时归因到池）
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -134,6 +135,7 @@ public record GatewayTrafficMsgDto(String schema,
     public record HitSnapshot(String modelCode,
                               String upstreamModelCode,
                               String providerAccountCode,
+                              String providerAccountType,
                               String poolCode,
                               String upstreamUrl) {
     }
@@ -226,8 +228,9 @@ public record GatewayTrafficMsgDto(String schema,
         }
         String upstreamUrl = context == null ? null
                 : (String) context.attribute(GatewayRequestHandler.HIT_TARGET_URL_ATTRIBUTE);
+        String providerAccountType = context.attribute(GatewayRequestHandler.HIT_TARGET_ACCOUNT_TYPE_ATTRIBUTE);
         return new HitSnapshot(hit.targetCode(), hit.upstreamModelCode(), hit.providerAccountCode(),
-                hit.poolCode(), upstreamUrl);
+                providerAccountType, hit.poolCode(), upstreamUrl);
     }
 
     private static RoutingSnapshot routingSnapshot(ResolvedRouting routing) {

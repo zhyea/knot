@@ -48,6 +48,8 @@ export interface ProviderAccountMeta {
   providerCode?: string | null;
   /** 账户所属供应商名（kb_providers.name，缺失时回退 provider_code） */
   providerName?: string | null;
+  /** 账户类型编码（ProviderAccountTypeEnum：OFFICIAL / OFFICIAL_TRANSFER / POOL 等），用于选项展示类型标签 */
+  accountType?: string | null;
 }
 
 /** 统一模型：协议联动（modelType）与计费族过滤（modelFamily）、启用态。 */

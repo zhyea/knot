@@ -206,13 +206,14 @@ class OptionsServiceTest {
     void providerAccountMetaDeserializesToRecord() {
         OptionConverter converter = new OptionConverter();
         OptionRow<String> row = codeRow("acc-1", "Aliyun / acc-1", null, 0);
-        row.setMeta("{\"baseUrl\":\"https://gis-api.example.com\"}");
+        row.setMeta("{\"baseUrl\":\"https://gis-api.example.com\",\"accountType\":\"POOL\"}");
 
         OptionItem<ProviderAccountMeta> item = converter.toProviderAccountItem(row);
 
         assertEquals("acc-1", item.value());
         assertNotNull(item.meta());
         assertEquals("https://gis-api.example.com", item.meta().baseUrl());
+        assertEquals("POOL", item.meta().accountType());
     }
 
     // 补充：供应商模型 meta 反序列化为强类型 ModelMeta（多字段 + status 整数）

@@ -79,7 +79,7 @@
 
 ---
 
-## 3. `hit`（HitSnapshot，5 字段）
+## 3. `hit`（HitSnapshot，6 字段）
 
 真正请求的模型（hit target）。拒绝 / 全失败路径无 hit → `null`（尝试过哪些模型看 `attempts[]`）。
 
@@ -88,6 +88,7 @@
 | `model_code` | string | KB 侧模型业务码（也是响应头 `X-Knot-Model` 的值） |
 | `upstream_model_code` | string | 实际写入上游请求体的模型标识（可能与前者不同） |
 | `provider_account_code` | string | 供应商账户业务码 |
+| `provider_account_type` | string | 供应商账户类型编码（`ProviderAccountTypeEnum`：`OFFICIAL` / `OFFICIAL_TRANSFER` / `POOL` / `REVERSE` / `RELAY` / `SELF_HOSTED` / `TRIAL` / `OTHER`）；随实际承接账户带出，数仓按类型统计成本 / 可用率；账户缺失时字段缺席 |
 | `pool_code` | string | 来源模型池业务码；规则直挂模型为 `null`（池内命中时归因到池） |
 | `upstream_url` | string | 本次上游调用的完整请求地址（scheme+host+path）；排障看打到哪个端点；未发起调用（频控拒绝）为 `null` |
 
