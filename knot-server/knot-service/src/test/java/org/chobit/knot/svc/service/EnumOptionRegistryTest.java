@@ -40,7 +40,7 @@ class EnumOptionRegistryTest {
     void exposesOnlyMigratedEnums() {
         Map<String, List<EnumOptionItem>> map = registry.enumMap();
 
-        assertEquals(26, map.size());
+        assertEquals(27, map.size());
         assertTrue(map.containsKey("ModelTypeEnum"));
         assertTrue(map.containsKey("ModelApiProtocolEnum"));
         assertTrue(map.containsKey("BillingModeEnum"));
@@ -69,6 +69,9 @@ class EnumOptionRegistryTest {
         assertTrue(map.containsKey("BillingCheckCode"));
         // 多维验证的失败归因三态：界面按 code 着色，label 只能有这一份来源
         assertTrue(map.containsKey("RoutingDiagnosisCauseEnum"));
+        assertTrue(map.containsKey("ProviderAccountTypeEnum"));
+        assertLabel("ProviderAccountTypeEnum", "POOL", "号池");
+        assertLabel("ProviderAccountTypeEnum", "OFFICIAL_TRANSFER", "官转");
     }
 
     @Test

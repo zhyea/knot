@@ -17,6 +17,7 @@ import org.chobit.knot.common.constants.enums.ModelPoolSelectionStrategyEnum;
 import org.chobit.knot.common.constants.enums.ModelTypeEnum;
 import org.chobit.knot.common.constants.enums.NumericEnumOption;
 import org.chobit.knot.common.constants.enums.PricingPlanEnum;
+import org.chobit.knot.common.constants.enums.ProviderAccountTypeEnum;
 import org.chobit.knot.common.constants.enums.QuotaWindowEnum;
 import org.chobit.knot.common.constants.enums.RouteTargetTypeEnum;
 import org.chobit.knot.common.constants.enums.RoutingDiagnosisCauseEnum;
@@ -58,6 +59,8 @@ public class EnumOptionRegistry {
         put(map, CurrencyCodeEnum.class.getSimpleName(), CurrencyCodeEnum.values());
         put(map, QuotaWindowEnum.class.getSimpleName(), QuotaWindowEnum.values());
         put(map, PricingPlanEnum.class.getSimpleName(), PricingPlanEnum.values());
+        // 供应商账户类型：列表展示与新建/编辑表单下拉共用同一份 label
+        put(map, ProviderAccountTypeEnum.class.getSimpleName(), ProviderAccountTypeEnum.values());
         putNumeric(map, EnabledStatusEnum.class.getSimpleName(), EnabledStatusEnum.values());
         put(map, RouteTargetTypeEnum.class.getSimpleName(), RouteTargetTypeEnum.values());
         put(map, ModelPoolSelectionStrategyEnum.class.getSimpleName(), ModelPoolSelectionStrategyEnum.values());

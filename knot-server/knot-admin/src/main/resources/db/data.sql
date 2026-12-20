@@ -597,17 +597,17 @@ INSERT IGNORE INTO kb_providers (id, code, name, tag) VALUES
 (7, 'aws',          'AWS Bedrock',  '云厂商');
 
 -- base_url 是上游 host 的唯一来源；模型级只用 base_path 承载路径前缀。
-INSERT IGNORE INTO kb_provider_accounts (id, provider_code, code, base_url, status) VALUES
-(1, 'openai',    'openai-default',     'https://api.openai.com',         1),
-(2, 'anthropic', 'anthropic-default',  'https://api.anthropic.com',      1),
-(3, 'deepseek',  'deepseek-default',   'https://api.deepseek.com',       1),
-(4, 'qwen',      'qwen-default',       'https://dashscope.aliyuncs.com', 1),
+INSERT IGNORE INTO kb_provider_accounts (id, provider_code, code, account_type, base_url, status) VALUES
+(1, 'openai',    'openai-default',     'OFFICIAL', 'https://api.openai.com',         1),
+(2, 'anthropic', 'anthropic-default',  'OFFICIAL', 'https://api.anthropic.com',      1),
+(3, 'deepseek',  'deepseek-default',   'OFFICIAL', 'https://api.deepseek.com',       1),
+(4, 'qwen',      'qwen-default',       'OFFICIAL', 'https://dashscope.aliyuncs.com', 1),
 -- Bedrock 两类端点各占一个账户：endpointType 挂在凭据上，而 host/SigV4 service 由它决定，
 -- 一个账户只能对应一种端点形态（runtime 走 Converse，mantle 走 OpenAI 兼容）。
 -- base_url 刻意留 NULL：host 由 AwsSigV4AuthApplier.baseUrl() 按 region + endpointType 派生；
 -- 需要走 VPC / 私有代理时，在此填 VPC 端点地址，派生逻辑自动让位于显式配置。
-(5, 'aws',       'aws-bedrock-runtime', NULL, 1),
-(6, 'aws',       'aws-bedrock-mantle',  NULL, 1);
+(5, 'aws',       'aws-bedrock-runtime', 'OFFICIAL', NULL, 1),
+(6, 'aws',       'aws-bedrock-mantle',  'OFFICIAL', NULL, 1);
 
 -- 频控/额度策略（独立表 + 资源绑定）
 INSERT IGNORE INTO kb_rate_limit_policies (id, policy_code, policy_name, rpm, tpm, status) VALUES
@@ -802,8 +802,8 @@ SELECT 4, 'deepseek-lowcost', 'MODEL_POOL', mp.pool_code, 100, 1 FROM kb_model_p
 
 -- 1) 供应商账户：OpenRouter 承载TypeSafe JEV 模型
 --    openrouter provider 已在供应商种子中（id=6），此处只补账户。
-INSERT IGNORE INTO kb_provider_accounts (id, provider_code, code, base_url, status) VALUES
-(7, 'openrouter', 'openrouter-jev', 'https://openrouter.ai/api/v1', 1);
+INSERT IGNORE INTO kb_provider_accounts (id, provider_code, code, account_type, base_url, status) VALUES
+(7, 'openrouter', 'openrouter-jev', 'RELAY', 'https://openrouter.ai/api/v1', 1);
 
 -- 2) 模型：DECISIONS 协议专用（JEV 只吃 decisions 入参，不参与对话路由）
 INSERT IGNORE INTO kb_models (id, provider_account_code, model_code, upstream_model, version, base_path, status, remark) VALUES

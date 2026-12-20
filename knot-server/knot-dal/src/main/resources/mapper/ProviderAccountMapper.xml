@@ -4,7 +4,7 @@
 
     <sql id="ProviderColumns">
         pa.id, pa.provider_code, p.name AS provider_name,
-        pa.code, pa.base_url, pa.status,
+        pa.code, pa.account_type, pa.base_url, pa.status,
         pa.created_at, pa.updated_at
     </sql>
 
@@ -22,6 +22,9 @@
             </if>
             <if test="status != null">
                 and pa.status = #{status}
+            </if>
+            <if test="accountType != null and accountType != ''">
+                and pa.account_type = #{accountType}
             </if>
         </where>
         order by pa.id desc
@@ -54,14 +57,15 @@
     </select>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        insert into kb_provider_accounts(provider_code, code, base_url, status)
-        values(#{providerCode}, #{code}, #{baseUrl}, #{status})
+        insert into kb_provider_accounts(provider_code, code, account_type, base_url, status)
+        values(#{providerCode}, #{code}, #{accountType}, #{baseUrl}, #{status})
     </insert>
 
     <update id="update">
         update kb_provider_accounts
         set provider_code = #{providerCode},
             code = #{code},
+            account_type = #{accountType},
             base_url = #{baseUrl},
             status = #{status}
         where id = #{id}

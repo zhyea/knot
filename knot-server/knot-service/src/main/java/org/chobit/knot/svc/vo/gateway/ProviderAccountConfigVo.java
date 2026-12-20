@@ -11,6 +11,7 @@ public record ProviderAccountConfigVo(
         String providerCode,
         String providerName,
         String code,
+        String accountType,
         String baseUrl,
         Integer status,
         LocalDateTime createdAt,

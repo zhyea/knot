@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
  * {@code GET /api/provider-accounts/{id}} 提供；新增字段前须确认列表页会渲染它。
  * {@code providerCode} 是例外：模型表单选择账户后用它（供应商主数据 code）联动过滤计费规则。
  */
-public record ProviderAccountItem(Long id, String providerCode, String code, String providerName, String type,
+public record ProviderAccountItem(Long id, String providerCode, String code, String providerName, String accountType,
                                   String baseUrl, LocalDateTime createdAt, LocalDateTime updatedAt,
                                   boolean enabled) {
 }

@@ -26,7 +26,9 @@ public record PageQuery(
         /** 管理列表是否包含已逻辑删除的记录（默认 false）；下拉/选择类查询不传，保持只出未删除项 */
         Boolean includeDeleted,
         /** 业务码精确匹配（不是 like 模糊搜索）；用于「取回已绑定的那一条」这类回显场景 */
-        String code
+        String code,
+        /** 供应商账户类型精确匹配（ProviderAccountTypeEnum code）；来自供应商账户列表「类型」筛选 */
+        String accountType
 ) {
     /**
      * Converts the query to a page request.
@@ -49,7 +51,7 @@ public record PageQuery(
      */
     public static PageQuery empty() {
         return new PageQuery(null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null);
     }
 
     /** {@code null} → {@link #empty()}；否则原样返回。 */

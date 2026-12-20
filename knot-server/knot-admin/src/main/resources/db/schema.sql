@@ -272,12 +272,14 @@ CREATE TABLE IF NOT EXISTS kb_provider_accounts (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   provider_code VARCHAR(32) NOT NULL COMMENT '所属供应商 code（kb_providers.code）',
   code VARCHAR(48) NOT NULL,
+  account_type VARCHAR(32) NOT NULL DEFAULT 'OTHER' COMMENT '账户类型（ProviderAccountTypeEnum）：OFFICIAL/OFFICIAL_TRANSFER/POOL/REVERSE/RELAY/SELF_HOSTED/TRIAL/OTHER',
   base_url VARCHAR(255) DEFAULT NULL,
   status TINYINT NOT NULL DEFAULT 1 COMMENT '启用状态（EnabledStatusEnum）：1-启用 0-停用',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uk_provider_accounts_code (code),
-  KEY idx_provider_accounts_provider (provider_code)
+  KEY idx_provider_accounts_provider (provider_code),
+  KEY idx_provider_accounts_type (account_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='供应商账户配置';
 
 CREATE TABLE IF NOT EXISTS kb_provider_credentials (

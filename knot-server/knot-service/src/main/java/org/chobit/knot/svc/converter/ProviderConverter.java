@@ -15,7 +15,6 @@ import java.util.List;
         unmappedSourcePolicy = ReportingPolicy.IGNORE)
 public interface ProviderConverter {
 
-    @Mapping(source = "providerCode", target = "type")
     @Mapping(source = "status", target = "enabled", qualifiedByName = "statusToEnabled")
     @Mapping(target = "rateLimitPolicy", ignore = true)
     @Mapping(target = "quotaPolicies", ignore = true)

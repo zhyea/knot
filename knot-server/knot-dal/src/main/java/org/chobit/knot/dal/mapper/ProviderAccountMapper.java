@@ -10,7 +10,8 @@ import java.util.List;
 public interface ProviderAccountMapper {
 
     List<ProviderAccountEntity> list(@Param("keyword") String keyword,
-                                     @Param("status") Integer status);
+                                     @Param("status") Integer status,
+                                     @Param("accountType") String accountType);
 
     ProviderAccountEntity getById(Long id);
 

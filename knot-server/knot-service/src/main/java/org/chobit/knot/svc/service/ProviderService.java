@@ -12,6 +12,7 @@ import org.chobit.knot.adapter.auth.UpstreamAuthApplier;
 import org.chobit.knot.adapter.auth.UpstreamAuthApplierCatalog;
 import org.chobit.knot.svc.auth.CurrentAuth;
 import org.chobit.knot.common.constants.enums.EnabledStatusEnum;
+import org.chobit.knot.common.constants.enums.ProviderAccountTypeEnum;
 import org.chobit.knot.common.constants.enums.ProviderCredentialTypeEnum;
 import org.chobit.knot.common.constants.enums.TrafficResourceTypeEnum;
 import org.chobit.knot.svc.converter.ProviderConverter;
@@ -73,11 +74,14 @@ public class ProviderService {
      * 列表只返回列表页展示所需的字段：不读取凭据、不加载频控与额度策略。
      * 认证配置与策略统一由 {@link #getById(Long)} 提供。
      * enabled 为 null 时不过滤状态；true 只返回 ENABLED，false 只返回 DISABLED。
+     * accountType 为 null 或空时不过滤类型。
      */
-    public PageResult<ProviderAccountDto> list(PageRequest pageRequest, String keyword, Boolean enabled) {
+    public PageResult<ProviderAccountDto> list(PageRequest pageRequest, String keyword, Boolean enabled,
+                                               String accountType) {
         try (Page<?> ignored = PageHelper.startPage(pageRequest.pageNum(), pageRequest.pageSize())) {
             PageInfo<ProviderAccountEntity> pageInfo = new PageInfo<>(
-                    providerAccountMapper.list(StringUtils.trimToNull(keyword), toStatus(enabled)));
+                    providerAccountMapper.list(StringUtils.trimToNull(keyword), toStatus(enabled),
+                            StringUtils.trimToNull(accountType)));
             List<ProviderAccountDto> dtos = pageInfo.getList().stream()
                     .map(providerConverter::toDto)
                     .collect(Collectors.toList());
@@ -165,6 +169,17 @@ public class ProviderService {
         }
     }
 
+    /**
+     * 校验并归一化账户类型 code：必填，且必须命中 ProviderAccountTypeEnum。
+     */
+    private String validateAccountType(String accountType) {
+        try {
+            return ProviderAccountTypeEnum.fromCode(accountType).code();
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "不支持的供应商账户类型");
+        }
+    }
+
     public boolean isCodeAvailable(String code, Long excludeId) {
         String normalized = normalizeCode(code);
         if (normalized.isEmpty()) {
@@ -188,6 +203,7 @@ public class ProviderService {
 
     @Transactional
     public ProviderAccountDto create(ProviderAccountDto request) {
+        String accountType = validateAccountType(request.accountType());
         assertProviderProfileCodeExists(request.providerCode());
         ProviderCredentialTypeEnum credentialType = validateCredential(request);
         String authApplier = validateAuthApplier(request.authApplier(), credentialType);
@@ -196,6 +212,7 @@ public class ProviderService {
         assertCodeAvailable(code, null);
         ProviderAccountEntity entity = providerConverter.toEntity(request);
         entity.setCode(code);
+        entity.setAccountType(accountType);
         providerAccountMapper.insert(entity);
         credentialSupport.saveAuthConfig(entity.getId(), credentialType.code(),
                 authApplier,
@@ -211,6 +228,7 @@ public class ProviderService {
         if (existing == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "供应商不存在");
         }
+        String accountType = validateAccountType(request.accountType());
         assertProviderProfileCodeExists(request.providerCode());
         ProviderCredentialTypeEnum credentialType = validateCredential(request);
         String authApplier = validateAuthApplier(request.authApplier(), credentialType);
@@ -223,6 +241,7 @@ public class ProviderService {
         ProviderAccountEntity entity = providerConverter.toEntity(request);
         entity.setId(id);
         entity.setCode(code);
+        entity.setAccountType(accountType);
         providerAccountMapper.update(entity);
         credentialSupport.saveAuthConfig(id, credentialType.code(),
                 authApplier,
@@ -276,7 +295,7 @@ public class ProviderService {
         List<QuotaPolicy> quotas = traffic != null ? traffic.quotaPolicies() : List.of();
         return new ProviderAccountDto(
                 base.id(), base.providerCode(), base.providerName(),
-                base.code(), base.type(), base.baseUrl(), base.enabled(),
+                base.code(), base.accountType(), base.baseUrl(), base.enabled(),
                 base.createdAt(), base.updatedAt(),
                 credentialSupport.credentialType(credential),
                 credentialSupport.authApplier(credential),

@@ -45,7 +45,8 @@ public class ProviderController {
         PageResult<ProviderAccountDto> page = providerService.list(
                 PageQuery.toPageRequest(query),
                 query == null ? null : query.keyword(),
-                query == null ? null : query.enabled()
+                query == null ? null : query.enabled(),
+                query == null ? null : query.accountType()
         );
         return page.mapList(providerConverter::toVOList);
     }

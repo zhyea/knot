@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 public record ProviderAccountDto(Long id, String providerCode, String providerName,
-                                 String code, String type, String baseUrl, boolean enabled,
+                                 String code, String accountType, String baseUrl, boolean enabled,
                                  LocalDateTime createdAt, LocalDateTime updatedAt,
                                  String credentialType,
                                  String authApplier,

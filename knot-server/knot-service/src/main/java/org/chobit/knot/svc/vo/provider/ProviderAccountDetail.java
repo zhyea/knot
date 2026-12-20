@@ -14,7 +14,7 @@ import jakarta.validation.Valid;
  * 写操作经此提交认证配置与策略；{@code id / providerName / createdAt / updatedAt} 在新建请求中为 {@code null}。
  */
 public record ProviderAccountDetail(Long id, String providerCode, String providerName,
-                                    String code, String baseUrl, boolean enabled,
+                                    String code, String accountType, String baseUrl, boolean enabled,
                                     LocalDateTime createdAt, LocalDateTime updatedAt,
                                     String credentialType,
                                     String authApplier,
