@@ -100,9 +100,24 @@ public class RoutingRuleService {
      * 批查询，也不让响应体背着用不到的配置。
      */
     public PageResult<RoutingRuleItem> list(PageRequest pageRequest, String keyword) {
+        return list(pageRequest, keyword, false, null);
+    }
+
+    /**
+     * 列表查询：{@code mineOnly} 为 true 时只返回归属用户名等于当前登录用户名的规则；
+     * 当前登录用户名为空时返回空页，不降级成全部。
+     */
+    public PageResult<RoutingRuleItem> list(PageRequest pageRequest, String keyword,
+                                            boolean mineOnly, String currentUsername) {
+        String mineUsername = TextSupport.blankToNull(currentUsername);
+        if (mineOnly && mineUsername == null) {
+            return PageResult.of(List.of(), 0L, pageRequest.pageNum(), pageRequest.pageSize());
+        }
+        String ownerFilter = mineOnly ? mineUsername : null;
         try (Page<?> ignored = PageHelper.startPage(pageRequest.pageNum(), pageRequest.pageSize())) {
             PageInfo<RoutingRuleEntity> pageInfo = new PageInfo<>(routingRuleMapper.list(
-                TextSupport.blankToNull(keyword)
+                TextSupport.blankToNull(keyword),
+                ownerFilter
             ));
             List<RoutingRuleItem> items = toItems(pageInfo.getList());
             return PageResult.of(items, pageInfo.getTotal(), pageRequest.pageNum(), pageRequest.pageSize());

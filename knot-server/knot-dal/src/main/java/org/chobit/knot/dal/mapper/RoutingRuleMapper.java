@@ -9,7 +9,8 @@ import java.util.List;
 @Mapper
 public interface RoutingRuleMapper {
 
-    List<RoutingRuleEntity> list(@Param("keyword") String keyword);
+    List<RoutingRuleEntity> list(@Param("keyword") String keyword,
+                                 @Param("mineUsername") String mineUsername);
 
     /** 按主键取规则：不含已逻辑删除的行（编辑 / 详情 / 审计口径） */
     RoutingRuleEntity getById(Long id);

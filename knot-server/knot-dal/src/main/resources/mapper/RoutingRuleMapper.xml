@@ -30,6 +30,9 @@
                     or c.name like concat('%', #{keyword}, '%')
                 )
             </if>
+            <if test="mineUsername != null and mineUsername != ''">
+                and r.username = #{mineUsername}
+            </if>
         </where>
         <!-- 逻辑删除的行沉到末尾：默认视图先看到在用规则，删除痕迹仍可回溯（与 kb_billing_rules 同口径） -->
         order by r.is_deleted asc, r.id desc

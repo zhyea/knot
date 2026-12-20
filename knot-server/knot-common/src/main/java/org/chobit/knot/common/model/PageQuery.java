@@ -28,7 +28,9 @@ public record PageQuery(
         /** 业务码精确匹配（不是 like 模糊搜索）；用于「取回已绑定的那一条」这类回显场景 */
         String code,
         /** 供应商账户类型精确匹配（ProviderAccountTypeEnum code）；来自供应商账户列表「类型」筛选 */
-        String accountType
+        String accountType,
+        /** 路由规则列表：仅返回归属用户为当前登录用户名的规则；null / false 返回全部 */
+        Boolean mineOnly
 ) {
     /**
      * Converts the query to a page request.
@@ -51,7 +53,7 @@ public record PageQuery(
      */
     public static PageQuery empty() {
         return new PageQuery(null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null);
     }
 
     /** {@code null} → {@link #empty()}；否则原样返回。 */

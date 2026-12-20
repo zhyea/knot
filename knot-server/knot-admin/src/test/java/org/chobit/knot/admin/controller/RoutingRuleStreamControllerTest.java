@@ -7,6 +7,7 @@ import org.chobit.knot.common.constants.enums.ModelApiProtocolEnum;
 import org.chobit.knot.admin.config.GatewayRuntimeProperties;
 import org.chobit.knot.admin.rw.ApiResponseWrapperAdvice;
 import org.chobit.knot.admin.rw.RwProperties;
+import org.chobit.knot.svc.auth.CurrentAuth;
 import org.chobit.knot.svc.service.RoutingRuleDebugService;
 import org.chobit.knot.svc.dto.routing.RoutingTestPreparation;
 import org.chobit.knot.svc.dto.routing.RoutingTestStreamHandle;
@@ -59,7 +60,7 @@ class RoutingRuleStreamControllerTest {
             // 转换器传 null：本测试只走流式调试端点，不会触达它（未使用依赖）
             // 规则读服务传 null：桩服务已覆写流式入口，不会回调规则 CRUD
             // 计费裁判 / 多维验证归因服务传 null：流式端点都不触达它们
-            .standaloneSetup(new RoutingRuleController(null, service, null, new GatewayRuntimeProperties(), null, null))
+            .standaloneSetup(new RoutingRuleController(null, service, null, new GatewayRuntimeProperties(), null, null, new CurrentAuth()))
             .setControllerAdvice(new ApiResponseWrapperAdvice(new RwProperties()),
                 new GlobalExceptionHandler(new RwProperties()))
             .build();

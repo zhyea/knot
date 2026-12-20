@@ -14,6 +14,9 @@
           <div class="list-page-toolbar__actions list-page-toolbar__actions--start">
             <el-button type="primary" @click="openCreate">新建规则</el-button>
           </div>
+          <div class="list-page-toolbar__actions list-page-toolbar__actions--end">
+            <el-segmented v-model="scope" :options="scopeOptions" @change="onScopeChange" />
+          </div>
         </div>
 
         <RoutingRuleListPanel
@@ -63,7 +66,7 @@
 </template>
 
 <script setup lang="ts">
-import type {Row} from "@/types";
+import type {Dict, Row} from "@/types";
 import {ref} from "vue";
 import PageSection from "../../components/common/PageSection.vue";
 import FilterBar from "../../components/common/FilterBar.vue";
@@ -78,12 +81,20 @@ import {listRoutingRuleOperationLogs} from "@/api/operationLogs";
 import {listRoutingRules, getRoutingConsumerByCode} from "@/api/routing";
 import {useLogDrawer} from "@/composables/useLogDrawer";
 import {useFormDrawer} from "@/composables/useFormDrawer";
+import {useRoutingRuleScope, type RoutingRuleScope} from "@/composables/useRoutingRuleScope";
 const {id: logRuleId, name: logRuleName, visible: logDrawer, open: openChangeLog} = useLogDrawer({labelFields: ["name", "ruleCode"]});
 // 编辑抽屉只收规则 id：列表不再下发限流/额度、重试、摘除与选择策略，整表数据按 id 拉详情获取
 const {visible: formVisible, editing: editingRuleId, openCreate, openEdit} = useFormDrawer<number | null>({
   emptyValue: null,
   toEditing: (row) => row.id as number
 });
+
+const {scope, setScope, loadScopePreference} = useRoutingRuleScope();
+
+const scopeOptions = [
+  {label: "我创建的", value: "mine"},
+  {label: "全部", value: "all"}
+];
 
 const {
   query,
@@ -98,7 +109,24 @@ const {
   resetPage,
   handleQuery,
   handleReset
-} = useListQuery({ apiFn: listRoutingRules, fields: { keyword: "" } });
+} = useListQuery({
+  apiFn: (params: Dict) => listRoutingRules({...params, mineOnly: scope.value === "mine"}),
+  fields: {keyword: ""}
+});
+
+function onScopeChange(value: string | number | boolean) {
+  const next: RoutingRuleScope = value === "mine" ? "mine" : "all";
+  void setScope(next);
+  return resetPage();
+}
+
+/** 服务端记住的作用域与本地不同（如换设备）时，以服务端为准并重查列表 */
+async function restoreScopePreference() {
+  const changed = await loadScopePreference();
+  if (changed) {
+    await resetPage();
+  }
+}
 
 const testVisible = ref(false);
 const testRuleId = ref<number | null>(null);
@@ -166,4 +194,5 @@ function loadRoutingRuleOperationLogs() {
 
 
 load();
+void restoreScopePreference();
 </script>

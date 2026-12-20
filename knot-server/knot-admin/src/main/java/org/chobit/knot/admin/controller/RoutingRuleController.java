@@ -3,6 +3,7 @@ package org.chobit.knot.admin.controller;
 import jakarta.validation.Valid;
 import org.chobit.knot.common.annotation.OperationLog;
 import org.chobit.knot.admin.config.GatewayRuntimeProperties;
+import org.chobit.knot.svc.auth.CurrentAuth;
 import org.chobit.knot.svc.converter.RoutingRuleConverter;
 import org.chobit.knot.svc.dto.routing.RoutingRuleDto;
 import org.chobit.knot.common.model.PageQuery;
@@ -48,19 +49,22 @@ public class RoutingRuleController {
     private final GatewayRuntimeProperties gatewayRuntimeProperties;
     private final RoutingTestBillingVerdictService routingTestBillingVerdictService;
     private final RoutingTestDiagnosisService routingTestDiagnosisService;
+    private final CurrentAuth currentAuth;
 
     public RoutingRuleController(RoutingRuleService routingRuleService,
                                  RoutingRuleDebugService routingRuleDebugService,
                                  RoutingRuleConverter routingRuleConverter,
                                  GatewayRuntimeProperties gatewayRuntimeProperties,
                                  RoutingTestBillingVerdictService routingTestBillingVerdictService,
-                                 RoutingTestDiagnosisService routingTestDiagnosisService) {
+                                 RoutingTestDiagnosisService routingTestDiagnosisService,
+                                 CurrentAuth currentAuth) {
         this.routingRuleService = routingRuleService;
         this.routingRuleDebugService = routingRuleDebugService;
         this.routingRuleConverter = routingRuleConverter;
         this.gatewayRuntimeProperties = gatewayRuntimeProperties;
         this.routingTestBillingVerdictService = routingTestBillingVerdictService;
         this.routingTestDiagnosisService = routingTestDiagnosisService;
+        this.currentAuth = currentAuth;
     }
 
     /**
@@ -87,9 +91,12 @@ public class RoutingRuleController {
      */
     @PostMapping("/list")
     public PageResult<RoutingRuleItem> list(@RequestBody(required = false) PageQuery query) {
+        PageQuery safeQuery = PageQuery.orEmpty(query);
         return routingRuleService.list(
             PageQuery.toPageRequest(query),
-            query == null ? null : query.keyword()
+            safeQuery.keyword(),
+            Boolean.TRUE.equals(safeQuery.mineOnly()),
+            currentAuth.currentUsername()
         );
     }
 
