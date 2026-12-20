@@ -4,6 +4,9 @@
       <el-table-column prop="id" label="ID" width="70" align="center" header-align="center"/>
       <el-table-column prop="code" label="编码" min-width="100" show-overflow-tooltip/>
       <el-table-column prop="providerName" label="供应商" min-width="100" show-overflow-tooltip/>
+      <el-table-column label="类型" width="110" align="center">
+        <template #default="{ row }">{{ labelOf("ProviderAccountTypeEnum", row.accountType) }}</template>
+      </el-table-column>
       <el-table-column label="创建时间" min-width="80" align="center" show-overflow-tooltip>
         <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
       </el-table-column>
@@ -49,6 +52,7 @@
 
 <script setup lang="ts">
 import {isRowEnabled} from "@/utils/enabledFlag";
+import {useEnumOptions} from "@/composables/useEnumOptions";
 import {Document, Edit} from "@element-plus/icons-vue";
 import type {PropType} from "vue";
 import ListPagination from "../common/ListPagination.vue";
@@ -66,6 +70,8 @@ defineProps({
   pageSize: {type: Number, default: 20},
   showRefresh: {type: Boolean, default: true}
 });
+
+const {labelOf} = useEnumOptions();
 
 const emit = defineEmits([
   "create",

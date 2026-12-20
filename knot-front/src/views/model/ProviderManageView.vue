@@ -7,6 +7,16 @@
           placeholder="按编码、名称、供应商筛选"
           @query="handleQuery"
         />
+        <FilterField label="类型" :width="150">
+          <el-select v-model="query.accountType" clearable placeholder="全部">
+            <el-option
+              v-for="option in accountTypeOptions"
+              :key="option.value"
+              :label="option.label"
+              :value="option.value"
+            />
+          </el-select>
+        </FilterField>
       </FilterBar>
 
       <section class="list-page-block list-page-block--content">
@@ -48,10 +58,12 @@
 
 <script setup lang="ts">
 
-import {onMounted} from "vue";
+import {computed, onMounted} from "vue";
 import PageSection from "../../components/common/PageSection.vue";
 import FilterBar from "../../components/common/FilterBar.vue";
+import FilterField from "../../components/common/FilterField.vue";
 import KeywordInput from "../../components/common/KeywordInput.vue";
+import {useEnumOptions} from "@/composables/useEnumOptions";
 import {useListQuery} from "@/composables/useListQuery";
 import OperationLogDrawer from "../../components/common/OperationLogDrawer.vue";
 import ProviderAccountListPanel from "../../components/provider/ProviderAccountListPanel.vue";
@@ -75,7 +87,10 @@ const {
   onSizeChange,
   handleQuery,
   handleReset
-} = useListQuery({ apiFn: listProviders, fields: { keyword: "" } });
+} = useListQuery({ apiFn: listProviders, fields: { keyword: "", accountType: "" } });
+
+const {optionsOf} = useEnumOptions();
+const accountTypeOptions = computed(() => optionsOf("ProviderAccountTypeEnum"));
 
 
 function onProviderSaved() {

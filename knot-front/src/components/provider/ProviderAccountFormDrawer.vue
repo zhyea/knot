@@ -47,9 +47,25 @@
               </el-form-item>
             </el-col>
           </el-row>
-          <el-form-item label="Base URL">
-            <el-input v-model="form.baseUrl" placeholder="https://api.example.com"/>
-          </el-form-item>
+          <el-row :gutter="16">
+            <el-col :span="14">
+              <el-form-item label="Base URL">
+                <el-input v-model="form.baseUrl" placeholder="https://api.example.com"/>
+              </el-form-item>
+            </el-col>
+            <el-col :span="10">
+              <el-form-item label="账户类型" required>
+                <el-select v-model="form.accountType" placeholder="请选择账户类型" style="width: 100%">
+                  <el-option
+                    v-for="option in accountTypeOptions"
+                    :key="option.value"
+                    :label="option.label"
+                    :value="option.value"
+                  />
+                </el-select>
+              </el-form-item>
+            </el-col>
+          </el-row>
           <el-row :gutter="16">
             <el-col :span="12">
               <el-form-item label="认证类型" required>
@@ -159,6 +175,7 @@ import {
   type QuotaPolicy
 } from "@/utils/trafficPolicy";
 import {useAuth} from "@/composables/useAuth";
+import {useEnumOptions} from "@/composables/useEnumOptions";
 import {useCodeBindingLock} from "@/composables/useCodeBindingLock";
 import RemoteEntitySelect from "../common/RemoteEntitySelect.vue";
 import {listProviderProfileOptions} from "@/api/options";
@@ -219,6 +236,7 @@ const form = reactive<Dict>({
   providerCode: null,
   code: "",
   baseUrl: "",
+  accountType: null,
   enabled: true,
   credentialType: null,
   authApplier: null,
@@ -230,6 +248,9 @@ const isEdit = computed(() => props.providerId != null);
 
 // 默认鉴权策略（选中认证类型后的默认勾选）；可选项由后端 /api/provider-accounts/auth-appliers 下发
 const DEFAULT_AUTH_APPLIER = "BEARER";
+
+const {optionsOf} = useEnumOptions();
+const accountTypeOptions = computed(() => optionsOf("ProviderAccountTypeEnum"));
 
 const credentialTypeOptions = ref<CredentialTypeOption[]>([]);
 const authApplierOptions = ref<AuthApplierOption[]>([]);
@@ -317,6 +338,7 @@ function fillFormFromRow(row: Row) {
   form.providerCode = row.providerCode;
   form.code = row.code || "";
   form.baseUrl = row.baseUrl || "";
+  form.accountType = row.accountType || null;
   form.enabled = !!row.enabled;
   form.credentialType = row.credentialType || null;
   form.authApplier = row.authApplier || defaultAuthApplierForType();
@@ -335,6 +357,7 @@ function clearForm() {
   form.providerId = null;
   form.code = "";
   form.baseUrl = "";
+  form.accountType = null;
   form.enabled = true;
   form.credentialType = null;
   form.authApplier = null;
@@ -445,6 +468,7 @@ function buildPayload(): Dict {
     providerCode: form.providerCode,
     code: form.code?.trim(),
     baseUrl: form.baseUrl?.trim() || null,
+    accountType: form.accountType,
     enabled: form.enabled,
     credentialType: form.credentialType,
     authApplier: form.authApplier,
@@ -461,6 +485,10 @@ const missing = useMissingOptionGuard();
 async function submit() {
   if (missing.hasMissing.value) {
     ElMessage.warning(missing.hint.value);
+    return;
+  }
+  if (!form.accountType) {
+    ElMessage.warning("请选择账户类型");
     return;
   }
   if (!form.credentialType) {
