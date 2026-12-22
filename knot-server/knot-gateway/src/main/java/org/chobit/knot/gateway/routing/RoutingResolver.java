@@ -73,7 +73,7 @@ public class RoutingResolver {
      *
      * @param stickyKey 粘性路由键（请求头原值，未传为 null）；仅当目标模型池开启粘性路由时参与池内首选的选择
      * @param protocol  本次请求的接口协议；为 null（未识别协议）时不作过滤，沿用原有候选链
-     * @param model     请求体 model 字段（供应商模型 model_code 或 alias_code，可选）；非空时只保留匹配的候选模型
+     * @param model     请求体 model 字段（供应商模型 model_code，可选）；非空时只保留匹配的候选模型
      */
     public ResolvedRouting resolveByRule(String secretKey, String ruleCode, String stickyKey,
                                          ModelApiProtocolEnum protocol, String model) {
@@ -402,13 +402,12 @@ public class RoutingResolver {
                 .toList();
     }
 
-    /** model 过滤：未传时全部候选通过；传了则匹配供应商模型 model_code 或其别名 alias_code。 */
+    /** model 过滤：未传时全部候选通过；传了则匹配供应商模型 model_code。 */
     private boolean matchesModelCode(ModelConfigVo model, String requested) {
         if (requested == null) {
             return true;
         }
-        return requested.equals(model.modelCode())
-                || dataService.listModelAliasCodesByModelCode(model.modelCode()).contains(requested);
+        return requested.equals(model.modelCode());
     }
 
     private record PoolItemCandidate(ModelPoolItemConfigVo item, ModelConfigVo model) {

@@ -43,7 +43,7 @@
 ## 4. 模型 / 路由
 
 - `kb_models`：`model_code` 是**内部业务码**；`upstream_model` NOT NULL，发往上游用。网关只靠 header（`Authorization` + `Rule: <code>`）。⚠ 目标解析**禁止依赖派生 `targetId`**。
-- ⭐ **请求体 `model` 字段是候选过滤条件**（可选，值取供应商模型 `model_code` 或其别名 `alias_code`，2026-12-19 立规）：网关请求体 `model` 非空时，候选模型（规则直挂模型 + 模型池内模型）只保留 `kb_models.model_code` 或 `kb_model_aliases.alias_code` 等于该值的模型（别名跨模型可重复，命中多个全部保留；池内先过滤再排序/粘性/负载）；空白视为未传；过滤后无候选 → 502 `NO_ROUTING_TARGET`（消息带 model）。发往上游的模型标识仍按路由目标覆盖，不受该字段影响。调试面板与多维验证的请求体 `model` 原样透传，预设种子不再放 `model-name` 占位符。
+- ⭐ **请求体 `model` 字段是候选过滤条件**（可选，值取供应商模型 `model_code`，2026-12-19 立规）：网关请求体 `model` 非空时，候选模型（规则直挂模型 + 模型池内模型）只保留 `kb_models.model_code` 等于该值的模型（池内先过滤再排序/粘性/负载）；空白视为未传；过滤后无候选 → 502 `NO_ROUTING_TARGET`（消息带 model）。发往上游的模型标识仍按路由目标覆盖，不受该字段影响。调试面板与多维验证的请求体 `model` 原样透传，预设种子不再放 `model-name` 占位符。
 - 模型池：池内必须是同一统一模型；改绑要求池内为空；`model_type` 列已删（join `kb_logical_models` 派生）。
 - 模型 ↔ 统一模型关联走 `kb_provider_model_mappings`（uk on `model_code`，一模型唯一统一模型）。
 - ⭐ options 两个统一模型参数语义分离：`logicalModelCode` = **硬过滤**（模型池编辑）；`preferredLogicalModelCode` = **纯排序**（路由规则目标选择器），SQL `order by (x.logical_model_code = #{p}) desc, <原次序>`，MariaDB DESC 下 NULL 尾随。

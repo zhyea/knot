@@ -328,16 +328,6 @@ CREATE TABLE IF NOT EXISTS kb_models (
   KEY idx_models_billing_rule (billing_rule_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='供应商模型配置';
 
-CREATE TABLE IF NOT EXISTS kb_model_aliases (
-  id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  model_code VARCHAR(128) NOT NULL COMMENT '所属供应商模型业务码（kb_models.model_code），非主键 id',
-  alias_code VARCHAR(128) NOT NULL COMMENT '别名码：筛选模型时与 model_code 等效；单模型内去重，跨模型可重复',
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_model_alias (model_code, alias_code),
-  KEY idx_model_alias_code (alias_code)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='供应商模型别名';
-
 CREATE TABLE IF NOT EXISTS kb_model_pools (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   pool_code VARCHAR(64) NOT NULL,

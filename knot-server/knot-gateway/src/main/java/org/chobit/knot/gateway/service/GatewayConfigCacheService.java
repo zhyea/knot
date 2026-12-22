@@ -79,7 +79,6 @@ public class GatewayConfigCacheService {
     private final LoadingCache<String, List<RoutingRuleTargetConfigVo>> targetsByRuleIdCache;
     private final LoadingCache<Long, Optional<ModelConfigVo>> modelByIdCache;
     private final LoadingCache<String, Optional<ModelConfigVo>> modelByCodeCache;
-    private final LoadingCache<String, List<String>> aliasCodesByModelCodeCache;
     private final LoadingCache<Long, Optional<ModelPoolConfigVo>> modelPoolByIdCache;
     private final LoadingCache<String, Optional<ModelPoolConfigVo>> modelPoolByCodeCache;
     private final LoadingCache<String, List<ModelPoolItemConfigVo>> modelPoolItemsByPoolCodeCache;
@@ -102,7 +101,6 @@ public class GatewayConfigCacheService {
         this.targetsByRuleIdCache = listCache(configQuery::listTargetsByRuleCode);
         this.modelByIdCache = optionalCache(configQuery::getModelById);
         this.modelByCodeCache = optionalCache(configQuery::getModelByCode);
-        this.aliasCodesByModelCodeCache = listCache(configQuery::listModelAliasCodesByModelCode);
         this.modelPoolByIdCache = optionalCache(configQuery::getModelPoolById);
         this.modelPoolByCodeCache = optionalCache(configQuery::getModelPoolByCode);
         this.modelPoolItemsByPoolCodeCache = listCache(configQuery::listModelPoolItemsByPoolCode);
@@ -144,14 +142,6 @@ public class GatewayConfigCacheService {
             return null;
         }
         return modelByCodeCache.get(modelCode).orElse(null);
-    }
-
-    /** 供应商模型别名码：请求体 model 传别名时参与候选筛选；随 MODEL 域一起失效。 */
-    public List<String> listModelAliasCodesByModelCode(String modelCode) {
-        if (modelCode == null) {
-            return List.of();
-        }
-        return aliasCodesByModelCodeCache.get(modelCode);
     }
 
     public ModelPoolConfigVo getModelPoolById(Long id) {
@@ -253,7 +243,6 @@ public class GatewayConfigCacheService {
         map.put(ConfigCacheDomain.MODEL, () -> {
             modelByIdCache.invalidateAll();
             modelByCodeCache.invalidateAll();
-            aliasCodesByModelCodeCache.invalidateAll();
         });
         map.put(ConfigCacheDomain.MODEL_POOL, () -> {
             modelPoolByIdCache.invalidateAll();

@@ -241,7 +241,7 @@ public abstract class AbstractGatewayRequestTemplate {
     }
 
     /**
-     * 取请求体 model 字段（供应商模型 model_code 或别名 alias_code，可选）；非字符串或空白视为未传。
+     * 取请求体 model 字段（供应商模型 model_code，可选）；非字符串或空白视为未传。
      */
     private static String modelCodeOf(Map<String, Object> requestBody) {
         if (requestBody == null) {

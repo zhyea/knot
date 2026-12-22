@@ -7,10 +7,7 @@ import jakarta.validation.Valid;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * 供应商模型视图。aliasCodes 为筛选时的等效码（alias_code），单模型内去重、跨模型可重复。
- */
-public record ModelItem(Long id, String modelCode, List<String> aliasCodes, String upstreamModel, String providerAccountCode, String providerName, String providerCode, String modelType,
+public record ModelItem(Long id, String modelCode, String upstreamModel, String providerAccountCode, String providerName, String providerCode, String modelType,
                         String version, String basePath, String remark, boolean enabled, String logicalModelCode, String billingRuleCode,
                         RateLimitPolicy rateLimitPolicy, @Valid List<QuotaPolicy> quotaPolicies,
                         List<ModelApiBindingItem> apiBindings,

@@ -519,68 +519,6 @@ class RoutingResolverTest {
         assertEquals(List.of("m1", "m2"), kept, "空白 model 视为未传，不过滤候选");
     }
 
-    // ---------- alias_code 过滤 ----------
-
-    @Test
-    void filtersDirectModelTargetsByAliasCode() {
-        baselineConsumerAndRule();
-        cache.targets = List.of(
-                targetRow("MODEL", "m1", 50, true),
-                targetRow("MODEL", "m2", 40, false));
-        cache.models.put("m1", model(11L, "m1"));
-        cache.models.put("m2", model(12L, "m2"));
-        cache.aliases.put("m2", List.of("gpt-alias"));
-
-        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "gpt-alias"));
-
-        assertEquals(List.of("m2"), kept, "请求体 model 传 alias_code 时命中该别名的直挂模型");
-    }
-
-    @Test
-    void filtersPoolCandidatesByAliasCode() {
-        baselineConsumerAndRule();
-        cache.targets = List.of(targetRow("MODEL_POOL", "pool-a", 50, true));
-        cache.pools.put("pool-a", pool("pool-a", "PRIORITY", null));
-        cache.poolItems.put("pool-a", List.of(poolItem("m1", 30, 1), poolItem("m2", 20, 1)));
-        cache.models.put("m1", model(11L, "m1"));
-        cache.models.put("m2", model(12L, "m2"));
-        cache.aliases.put("m2", List.of("gpt-alias"));
-
-        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "gpt-alias"));
-
-        assertEquals(List.of("m2"), kept, "池内模型同样按 alias_code 过滤");
-    }
-
-    @Test
-    void aliasCodeSharedAcrossModelsKeepsAllMatches() {
-        baselineConsumerAndRule();
-        cache.targets = List.of(
-                targetRow("MODEL", "m1", 50, true),
-                targetRow("MODEL", "m2", 40, false));
-        cache.models.put("m1", model(11L, "m1"));
-        cache.models.put("m2", model(12L, "m2"));
-        cache.aliases.put("m1", List.of("shared-alias"));
-        cache.aliases.put("m2", List.of("shared-alias"));
-
-        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "shared-alias"));
-
-        assertEquals(List.of("m1", "m2"), kept, "别名跨模型可重复，命中多个模型时全部进候选");
-    }
-
-    @Test
-    void rejectsWhenAliasMatchesNoModel() {
-        baselineConsumerAndRule();
-        cache.targets = List.of(targetRow("MODEL", "m1", 100, true));
-        cache.models.put("m1", model(11L, "m1"));
-        cache.aliases.put("m1", List.of("gpt-alias"));
-
-        GatewayUpstreamException error = assertThrows(GatewayUpstreamException.class,
-                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "unknown-alias"));
-
-        assertEquals(ProxyErrorCodeEnum.NO_ROUTING_TARGET.code(), error.code());
-        assertTrue(error.getMessage().contains("unknown-alias"), "错误信息应指出未命中的 alias_code");
-    }
-
     // ---------- 上下文与策略 ----------
 
     @Test
@@ -763,7 +701,6 @@ class RoutingResolverTest {
         private AppConfigVo app;
         private List<RoutingRuleTargetConfigVo> targets = List.of();
         private final Map<String, ModelConfigVo> models = new LinkedHashMap<>();
-        private final Map<String, List<String>> aliases = new LinkedHashMap<>();
         private final Map<String, ModelPoolConfigVo> pools = new LinkedHashMap<>();
         private final Map<String, List<ModelPoolItemConfigVo>> poolItems = new LinkedHashMap<>();
         private final Map<Long, List<ModelApiBindingConfigVo>> bindings = new LinkedHashMap<>();
@@ -773,7 +710,7 @@ class RoutingResolverTest {
             // 构造器参数在 super(...) 里要建方法引用（configQuery::getAppById），javac 会插入
             // Objects.requireNonNull，所以 configQuery 本身不能为 null，只能给一个"字段全空"的实例。
             super(new GatewayConfigQueryService(null, null, null, null, null, null, null, null, null,
-                            null, null, CONVERTER),
+                            null, CONVERTER),
                     new ResourceTrafficPolicySupport(null, null, null, null),
                     // 刷新执行器：本替身覆写了全部读取方法，refreshAfterWrite 永不触发
                     Runnable::run);
@@ -802,11 +739,6 @@ class RoutingResolverTest {
         @Override
         public ModelConfigVo getModelByCode(String modelCode) {
             return models.get(modelCode);
-        }
-
-        @Override
-        public List<String> listModelAliasCodesByModelCode(String modelCode) {
-            return aliases.getOrDefault(modelCode, List.of());
         }
 
         @Override

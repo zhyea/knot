@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Field;
 import java.util.Collection;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -32,16 +31,13 @@ class GatewayConfigCacheServiceInvalidateTest {
         GatewayConfigCacheService service = newService();
         service.getModelById(1L);
         service.getAppById(1L);
-        service.listModelAliasCodesByModelCode("m1");
         assertEquals(1, size(service, "modelByIdCache"));
         assertEquals(1, size(service, "appByIdCache"));
-        assertEquals(1, size(service, "aliasCodesByModelCodeCache"));
 
         service.invalidate(EnumSet.of(ConfigCacheDomain.MODEL));
 
         assertEquals(0, size(service, "modelByIdCache"), "MODEL 域应被清空");
         assertEquals(1, size(service, "appByIdCache"), "APP 域不应被连带清空");
-        assertEquals(0, size(service, "aliasCodesByModelCodeCache"), "MODEL 域应连带清空别名缓存");
     }
 
     @Test
@@ -109,7 +105,7 @@ class GatewayConfigCacheServiceInvalidateTest {
     private static final class EmptyQuery extends GatewayConfigQueryService {
 
         private EmptyQuery() {
-            super(null, null, null, null, null, null, null, null, null, null, null, null);
+            super(null, null, null, null, null, null, null, null, null, null, null);
         }
 
         /** 本测试只看缓存的条目数与失效范围，取不到数据即可；不覆写就会落到真 Mapper 上 NPE。 */
@@ -121,11 +117,6 @@ class GatewayConfigCacheServiceInvalidateTest {
         @Override
         public AppConfigVo getAppById(Long id) {
             return null;
-        }
-
-        @Override
-        public List<String> listModelAliasCodesByModelCode(String modelCode) {
-            return List.of();
         }
     }
 }

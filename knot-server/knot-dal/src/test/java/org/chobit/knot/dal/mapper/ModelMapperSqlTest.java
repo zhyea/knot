@@ -43,20 +43,6 @@ class ModelMapperSqlTest {
         assertFalse(STATUS.matcher(sql).find(), "status 传 null（全部）时不该出现 status 条件：\n  " + sql);
     }
 
-    @Test
-    void keywordSearchAlsoMatchesAliasCode() {
-        String sql = MapperDynamicSql.of(ModelMapper.class).sql("list", MapperDynamicSql.params(
-                "keyword", "gpt",
-                "modelTypes", null,
-                "logicalModelCode", null,
-                "status", null,
-                "includeDeleted", null));
-        assertTrue(sql.contains("kb_model_aliases"),
-                "keyword 搜索必须让别名参与筛选，SQL 里却没有别名表：\n  " + sql);
-        assertTrue(sql.contains("a.alias_code like"),
-                "别名命中得用 alias_code 做 like，不能只查主码：\n  " + sql);
-    }
-
     /** XML 没被解析到时，上面的断言都会「空跑通过」，所以这里显式钉住解析结果 */
     @Test
     void doesNotSilentlySkipBecauseNothingWasParsed() {

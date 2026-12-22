@@ -488,50 +488,6 @@ describe("ModelFormDrawer 供应商模型表单", () => {
     ]);
   });
 
-  it("编辑：别名回填后 trim 与去重，并随提交写回", async () => {
-    const wrapper = await openDrawer({
-      model: editModel({aliasCodes: ["  gpt-4o-alias  ", "gpt-4o-alias", "gpt4o", "  ", null]})
-    });
-
-    await saveButton(wrapper).trigger("click");
-    await flushPromises();
-
-    expect(updateModel).toHaveBeenCalledTimes(1);
-    const [, payload] = vi.mocked(updateModel).mock.calls[0];
-    expect(payload.aliasCodes).toEqual(["gpt-4o-alias", "gpt4o"]);
-  });
-
-  it("别名超过 128 字符时拦在提交前", async () => {
-    const wrapper = await openDrawer({model: editModel({aliasCodes: ["x".repeat(129)]})});
-
-    await saveButton(wrapper).trigger("click");
-    await flushPromises();
-
-    expect(updateModel).not.toHaveBeenCalled();
-    expect(warned().some((msg) => msg.includes("别名不能超过 128 个字符"))).toBe(true);
-  });
-
-  it("新建：未填别名时提交空数组", async () => {
-    const wrapper = await openDrawer();
-    await wrapper.find('input[placeholder="请输入供应商模型编码"]').setValue("gpt-4o-mini");
-    await wrapper.find('input[placeholder^="向上游请求时使用的 model"]').setValue("gpt-4o-mini");
-    await wrapper.find('input[placeholder="请输入供应商模型编码"]').trigger("blur");
-    await flushPromises();
-
-    const remoteSelects = wrapper.findAllComponents(RemoteSelectStub);
-    await remoteSelects[0].vm.$emit("update:modelValue", LOGICAL_CODE);
-    await wrapper.findComponent(AccountTreeStub).vm.$emit("update:modelValue", "acct-1");
-    await flushPromises();
-    await remoteSelects[remoteSelects.length - 1].vm.$emit("update:modelValue", BILLING_CODE);
-    await flushPromises();
-
-    await saveButton(wrapper).trigger("click");
-    await flushPromises();
-
-    expect(createModel).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(createModel).mock.calls[0][0].aliasCodes).toEqual([]);
-  });
-
   it("适配器候选未加载时不写死默认值——留空交给后端兜底", async () => {
     vi.mocked(listRequestAdapters).mockResolvedValue([] as never);
 

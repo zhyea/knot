@@ -33,7 +33,6 @@
                 and (
                     m.model_code like concat('%', #{keyword}, '%')
                     or p.name like concat('%', #{keyword}, '%')
-                    or exists (select 1 from kb_model_aliases a where a.model_code = m.model_code and a.alias_code like concat('%', #{keyword}, '%'))
                 )
             </if>
             <if test="modelTypes != null and modelTypes.size() > 0">
