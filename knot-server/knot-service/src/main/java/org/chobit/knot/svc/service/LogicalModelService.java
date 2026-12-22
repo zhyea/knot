@@ -28,8 +28,11 @@ import org.chobit.knot.svc.service.support.CodeBindingSupport;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 public class LogicalModelService {
@@ -94,11 +97,12 @@ public class LogicalModelService {
         }
         LogicalModelDto base = logicalModelConverter.toDto(entity);
         base = logicalModelConverter.withBoundCount(base, boundCount(entity.getModelCode()));
+        base = logicalModelConverter.withCompatibilities(base, listCompatibleModelCodes(entity.getModelCode()));
         return logicalModelConverter.withMappings(base, listMappings(entity.getModelCode()));
     }
 
     /**
-     * 统一模型编码的绑定数：模型池归属 + 供应商模型映射 + 路由规则关联 + 调试预设归类，
+     * 统一模型编码的绑定数：模型池归属 + 供应商模型映射 + 路由规则关联 + 统一模型兼容关系，
      * 四类引用均按业务码绑定，改码会让存量引用整体掉绑。
      */
     private Long boundCount(String modelCode) {
@@ -125,7 +129,10 @@ public class LogicalModelService {
         entity.setModelType(ModelTypeEnum.requireCode(request.modelType(), "unsupported model type"));
         entity.setVisibility(resolveVisibility(request.visibility()));
         entity.setPublishStatus(resolvePublishStatus(request.publishStatus()));
+        List<String> compatibleCodes = validateCompatibleModels(code, entity.getModelType(),
+                request.compatibleLogicalModelCodes());
         logicalModelMapper.insert(entity);
+        replaceCompatibilities(code, compatibleCodes);
         return getById(entity.getId());
     }
 
@@ -147,7 +154,13 @@ public class LogicalModelService {
         entity.setModelType(ModelTypeEnum.requireCode(request.modelType(), "unsupported model type"));
         entity.setVisibility(resolveVisibility(request.visibility()));
         entity.setPublishStatus(resolvePublishStatus(request.publishStatus()));
+        List<String> compatibleCodes = request.compatibleLogicalModelCodes() == null
+                ? null
+                : validateCompatibleModels(code, entity.getModelType(), request.compatibleLogicalModelCodes());
         logicalModelMapper.update(entity);
+        if (compatibleCodes != null) {
+            replaceCompatibilities(code, compatibleCodes);
+        }
         return getById(id);
     }
 
@@ -175,8 +188,10 @@ public class LogicalModelService {
         long refCount = logicalModelMapper.countMappingsByLogicalModelCode(entity.getModelCode());
         Long itemRefCount = externalModelMapper.countByLogicalModelId(id);
         refCount += itemRefCount == null ? 0 : itemRefCount;
+        Long compatRefCount = logicalModelMapper.countCompatibilitiesByModelCode(entity.getModelCode());
+        refCount += compatRefCount == null ? 0 : compatRefCount;
         if (refCount > 0) {
-            throw new BusinessException(ErrorCode.CONFLICT, "该统一模型已被供应商模型或外部模型引用，无法删除");
+            throw new BusinessException(ErrorCode.CONFLICT, "该统一模型已被供应商模型、外部模型或兼容关系引用，无法删除");
         }
         int affected = logicalModelMapper.logicalDelete(id);
         if (affected == 0) {
@@ -212,7 +227,12 @@ public class LogicalModelService {
         // 含已删除：恢复操作要取删除前快照，删除操作要取删除瞬间状态
         return AuditSnapshotSupport.capture(id, key -> {
             LogicalModelEntity entity = logicalModelMapper.getByIdIncludingDeleted(key);
-            return entity == null ? null : JsonKit.toMap(logicalModelConverter.toDto(entity));
+            if (entity == null) {
+                return null;
+            }
+            LogicalModelDto dto = logicalModelConverter.withCompatibilities(
+                    logicalModelConverter.toDto(entity), listCompatibleModelCodes(entity.getModelCode()));
+            return JsonKit.toMap(dto);
         });
     }
 
@@ -324,6 +344,60 @@ public class LogicalModelService {
 
     private static String normalizeCode(String value) {
         return value != null ? value.trim() : "";
+    }
+
+    private List<String> listCompatibleModelCodes(String logicalModelCode) {
+        List<String> codes = logicalModelMapper.listCompatibleModelCodes(logicalModelCode);
+        return codes == null ? List.of() : codes;
+    }
+
+    /**
+     * 校验并归一兼容关系目标：去空白、去重，禁止自指、禁止互为替代，目标须存在、启用且与本模型同 model_type。
+     */
+    private List<String> validateCompatibleModels(String sourceCode, String sourceModelType,
+                                                  List<String> rawCodes) {
+        if (rawCodes == null || rawCodes.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<String> targets = new LinkedHashSet<>();
+        for (String raw : rawCodes) {
+            String targetCode = TextSupport.blankToNull(raw);
+            if (targetCode != null) {
+                targets.add(targetCode);
+            }
+        }
+        List<String> result = new ArrayList<>();
+        for (String targetCode : targets) {
+            if (sourceCode.equals(targetCode)) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "统一模型不能兼容自身");
+            }
+            LogicalModelEntity target = logicalModelMapper.getByCode(targetCode);
+            if (target == null) {
+                throw new BusinessException(ErrorCode.NOT_FOUND, "compatible logical model not found: " + targetCode);
+            }
+            if (!EnabledStatusEnum.isEnabled(target.getStatus())) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                        "compatible logical model is disabled: " + targetCode);
+            }
+            if (!Objects.equals(sourceModelType, target.getModelType())) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                        "compatible logical model model_type mismatch: " + targetCode);
+            }
+            Long reverse = logicalModelMapper.countCompatibilityPair(targetCode, sourceCode);
+            if (reverse != null && reverse > 0) {
+                throw new BusinessException(ErrorCode.CONFLICT,
+                        "互为替代的兼容关系不允许: " + sourceCode + " -> " + targetCode);
+            }
+            result.add(targetCode);
+        }
+        return List.copyOf(result);
+    }
+
+    private void replaceCompatibilities(String logicalModelCode, List<String> compatibleCodes) {
+        logicalModelMapper.deleteCompatibilitiesByLogicalModelCode(logicalModelCode);
+        for (String compatibleCode : compatibleCodes) {
+            logicalModelMapper.insertCompatibility(logicalModelCode, compatibleCode);
+        }
     }
 
     private void assertModelCodeAvailable(String modelCode, Long excludeId) {

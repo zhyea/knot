@@ -53,8 +53,24 @@ public interface LogicalModelMapper {
     Long countMappingsByLogicalModelCode(@Param("logicalModelCode") String logicalModelCode);
 
     /**
-     * 改码守卫：统计统一模型编码被外部按业务码引用的总处数。三类引用：模型池归属、
-     * 供应商模型映射、路由规则关联；前两类表可逻辑删除且可恢复，故不过滤 {@code is_deleted}。
+     * 改码守卫：统计统一模型编码被外部按业务码引用的总处数。四类引用：模型池归属、
+     * 供应商模型映射、路由规则关联、统一模型兼容关系；前两类表可逻辑删除且可恢复，故不过滤 {@code is_deleted}。
      */
     Long countBindingsByModelCode(@Param("modelCode") String modelCode);
+
+    /** 统一模型兼容关系：按来源查出全部承接统一模型 code（含停用行，按 id 升序）。 */
+    List<String> listCompatibleModelCodes(@Param("logicalModelCode") String logicalModelCode);
+
+    /** 统一模型兼容关系：按来源查出启用中的承接统一模型 code（网关运行时用，按 id 升序）。 */
+    List<String> listEnabledCompatibleModelCodes(@Param("logicalModelCode") String logicalModelCode);
+
+    int insertCompatibility(@Param("logicalModelCode") String logicalModelCode,
+                            @Param("compatibleLogicalModelCode") String compatibleLogicalModelCode);
+
+    int deleteCompatibilitiesByLogicalModelCode(@Param("logicalModelCode") String logicalModelCode);
+
+    Long countCompatibilityPair(@Param("logicalModelCode") String logicalModelCode,
+                                @Param("compatibleLogicalModelCode") String compatibleLogicalModelCode);
+
+    Long countCompatibilitiesByModelCode(@Param("modelCode") String modelCode);
 }

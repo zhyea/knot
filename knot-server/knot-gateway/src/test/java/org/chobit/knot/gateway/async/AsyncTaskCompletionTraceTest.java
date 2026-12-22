@@ -220,6 +220,7 @@ class AsyncTaskCompletionTraceTest {
                             nullProxy(ProviderCredentialMapper.class),
                             nullProxy(ModelApiBindingMapper.class),
                             nullProxy(BillingRuleMapper.class),
+                            nullProxy(org.chobit.knot.dal.mapper.LogicalModelMapper.class),
                             Mappers.getMapper(GatewayConfigConverter.class)),
                     new ResourceTrafficPolicySupport(null, null, null, null),
                     // 刷新执行器：本替身覆写了全部读取方法，refreshAfterWrite 永不触发

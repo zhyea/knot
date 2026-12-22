@@ -2,6 +2,7 @@ package org.chobit.knot.svc.service;
 
 import org.chobit.knot.dal.mapper.AppMapper;
 import org.chobit.knot.dal.mapper.BillingRuleMapper;
+import org.chobit.knot.dal.mapper.LogicalModelMapper;
 import org.chobit.knot.dal.mapper.ModelApiBindingMapper;
 import org.chobit.knot.dal.mapper.ModelMapper;
 import org.chobit.knot.dal.mapper.ModelPoolMapper;
@@ -28,7 +29,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 网关配置读取：把 10 张配置表的裸读集中到 svc，只吐 {@code ConfigVo}，不含缓存与事务。
+ * 网关配置读取：把配置表的裸读集中到 svc，只吐 {@code ConfigVo}，不含缓存与事务。
  * 只承担「按主键 / 业务码把一行配置读出来并投影」；本类只有读方法，配置写入仍走各自的 admin 服务。
  * 不要在这里加 {@code @Cacheable}，缓存（TTL、预热、容量）留在 gateway。
  */
@@ -45,6 +46,7 @@ public class GatewayConfigQueryService {
     private final ProviderCredentialMapper providerCredentialMapper;
     private final ModelApiBindingMapper modelApiBindingMapper;
     private final BillingRuleMapper billingRuleMapper;
+    private final LogicalModelMapper logicalModelMapper;
     private final GatewayConfigConverter converter;
 
     public GatewayConfigQueryService(AppMapper appMapper,
@@ -57,6 +59,7 @@ public class GatewayConfigQueryService {
                                      ProviderCredentialMapper providerCredentialMapper,
                                      ModelApiBindingMapper modelApiBindingMapper,
                                      BillingRuleMapper billingRuleMapper,
+                                     LogicalModelMapper logicalModelMapper,
                                      GatewayConfigConverter converter) {
         this.appMapper = appMapper;
         this.routingConsumerMapper = routingConsumerMapper;
@@ -68,6 +71,7 @@ public class GatewayConfigQueryService {
         this.providerCredentialMapper = providerCredentialMapper;
         this.modelApiBindingMapper = modelApiBindingMapper;
         this.billingRuleMapper = billingRuleMapper;
+        this.logicalModelMapper = logicalModelMapper;
         this.converter = converter;
     }
 
@@ -121,6 +125,18 @@ public class GatewayConfigQueryService {
 
     public List<ModelApiBindingConfigVo> listApiBindingsByModelId(Long modelId) {
         return converter.toApiBindingVoList(modelApiBindingMapper.listByModelId(modelId));
+    }
+
+    /**
+     * 统一模型兼容关系：按来源统一模型 code 取启用中的承接统一模型 code 列表；空白入参返回空列表。
+     */
+    public List<String> listCompatibleLogicalModelCodes(String logicalModelCode) {
+        String code = normalize(logicalModelCode);
+        if (code == null) {
+            return List.of();
+        }
+        List<String> codes = logicalModelMapper.listEnabledCompatibleModelCodes(code);
+        return codes == null ? List.of() : codes;
     }
 
     /**

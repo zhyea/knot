@@ -36,6 +36,10 @@
                coalesce(date_format(max(updated_at), '%Y-%m-%d %H:%i:%s'), '') as revision
         from kb_models
         union all
+        select 'kb_logical_model_compatibilities' as table_name, count(*) as row_count,
+               coalesce(date_format(max(updated_at), '%Y-%m-%d %H:%i:%s'), '') as revision
+        from kb_logical_model_compatibilities
+        union all
         select 'kb_model_pools' as table_name, count(*) as row_count,
                coalesce(date_format(max(updated_at), '%Y-%m-%d %H:%i:%s'), '') as revision
         from kb_model_pools

@@ -86,6 +86,7 @@ public class GatewayConfigCacheService {
     private final LoadingCache<String, Optional<ProviderAccountConfigVo>> providerByCodeCache;
     private final LoadingCache<Long, Optional<ProviderCredentialConfigVo>> activeCredentialByProviderIdCache;
     private final LoadingCache<Long, List<ModelApiBindingConfigVo>> apiBindingsByModelIdCache;
+    private final LoadingCache<String, List<String>> compatibleLogicalModelCodesCache;
     private final LoadingCache<ResourceKey, Optional<TrafficPolicies>> trafficPoliciesCache;
     private final Cache<BillingRuleKey, Optional<BillingRuleConfigVo>> billingRuleCache;
 
@@ -108,6 +109,7 @@ public class GatewayConfigCacheService {
         this.providerByCodeCache = optionalCache(configQuery::getProviderByCode);
         this.activeCredentialByProviderIdCache = optionalCache(configQuery::getActiveCredentialByProviderId);
         this.apiBindingsByModelIdCache = listCache(configQuery::listApiBindingsByModelId);
+        this.compatibleLogicalModelCodesCache = listCache(configQuery::listCompatibleLogicalModelCodes);
         this.trafficPoliciesCache = optionalCache(key ->
                 trafficPolicySupport.load(key.resourceType(), key.resourceId()));
         this.billingRuleCache = billingRuleCache();
@@ -185,6 +187,16 @@ public class GatewayConfigCacheService {
         return apiBindingsByModelIdCache.get(modelId);
     }
 
+    /**
+     * 统一模型兼容关系：按来源统一模型 code 取启用中的承接统一模型 code 列表；null 入参返回空列表。
+     */
+    public List<String> listCompatibleLogicalModelCodes(String logicalModelCode) {
+        if (logicalModelCode == null) {
+            return List.of();
+        }
+        return compatibleLogicalModelCodesCache.get(logicalModelCode);
+    }
+
     public TrafficPolicies loadTrafficPolicies(String resourceType, Long resourceId) {
         if (resourceId == null) {
             return new TrafficPolicies(null, List.of());
@@ -243,6 +255,7 @@ public class GatewayConfigCacheService {
         map.put(ConfigCacheDomain.MODEL, () -> {
             modelByIdCache.invalidateAll();
             modelByCodeCache.invalidateAll();
+            compatibleLogicalModelCodesCache.invalidateAll();
         });
         map.put(ConfigCacheDomain.MODEL_POOL, () -> {
             modelPoolByIdCache.invalidateAll();

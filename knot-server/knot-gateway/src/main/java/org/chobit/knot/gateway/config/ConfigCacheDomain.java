@@ -24,7 +24,7 @@ public enum ConfigCacheDomain {
 
     ROUTING_TARGET("kb_routing_rule_targets"),
 
-    MODEL("kb_models"),
+    MODEL("kb_models", "kb_logical_model_compatibilities"),
 
     MODEL_POOL("kb_model_pools", "kb_model_pool_items"),
 

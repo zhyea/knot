@@ -30,8 +30,8 @@ public class GatewayRequestContext {
      */
     private final String stickyKey;
     /**
-     * 请求体 model 字段（供应商模型 model_code，可选，已 trim）；未传为 null。
-     * 只在解析路由候选时用于按 model_code 过滤，不改变发往上游的模型标识。
+     * 请求体 model 字段（统一模型 code 或供应商模型 model_code，可选，已 trim）；未传为 null。
+     * 只在解析路由候选时用于按精确供应商码或统一模型兼容集合过滤，不改变发往上游的模型标识。
      */
     @Setter
     private String modelCode;

@@ -64,6 +64,19 @@
           <el-form-item label="模型说明">
             <el-input v-model="form.description" type="textarea" :rows="3"/>
           </el-form-item>
+
+          <el-form-item label="可替代统一模型">
+            <RemoteEntitySelect
+              v-model="form.compatibleLogicalModelCodes"
+              :load-function="loadCompatibleModelOptions"
+              placeholder="请选择可替代统一模型，可多选"
+              multiple
+              collapse-tags
+              collapse-tags-tooltip
+              style="width: 100%"
+            />
+            <div class="form-tip">请求本统一模型时，网关也接受这些统一模型名下的候选模型；只影响请求 model 过滤，不改变路由目标与计费。</div>
+          </el-form-item>
         </div>
 
         <div class="space-line"/>
@@ -210,16 +223,18 @@
 <script setup lang="ts">
 import {type PropType, computed, reactive, ref, watch} from "vue";
 import {ElMessage} from "element-plus";
-import type {Row} from "@/types";
+import type {Dict, Row} from "@/types";
 import {useCodeBindingLock} from "@/composables/useCodeBindingLock";
 import EnumControl from "../common/EnumControl.vue";
 import EnumSelect from "../common/EnumSelect.vue";
+import RemoteEntitySelect from "../common/RemoteEntitySelect.vue";
 import {
   checkLogicalModelCode,
   createLogicalModel,
   getLogicalModel,
   updateLogicalModel
 } from "@/api/logicalModels";
+import {listLogicalModelOptions} from "@/api/options";
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -263,6 +278,7 @@ interface LogicalModelForm {
   sortOrder: number;
   featured: boolean;
   remark: string;
+  compatibleLogicalModelCodes: string[];
 }
 
 function defaultForm(): LogicalModelForm {
@@ -285,7 +301,8 @@ function defaultForm(): LogicalModelForm {
     enabled: true,
     sortOrder: 0,
     featured: false,
-    remark: ""
+    remark: "",
+    compatibleLogicalModelCodes: []
   };
 }
 
@@ -296,6 +313,7 @@ function fillForm(row: Row | null) {
   form.inputModalities = Array.isArray(row?.inputModalities) ? row.inputModalities : ["text"];
   form.outputModalities = Array.isArray(row?.outputModalities) ? row.outputModalities : ["text"];
   form.languages = Array.isArray(row?.languages) ? row.languages : ["zh-CN"];
+  form.compatibleLogicalModelCodes = Array.isArray(row?.compatibleLogicalModelCodes) ? [...row.compatibleLogicalModelCodes] : [];
   boundCount.value = Number(row?.boundCount ?? 0);
 }
 
@@ -358,9 +376,22 @@ function buildPayload() {
     ...form,
     modelCode: form.modelCode?.trim(),
     modelName: form.modelName?.trim(),
-    modelFamily: form.modelFamily?.trim() || null
+    modelFamily: form.modelFamily?.trim() || null,
+    compatibleLogicalModelCodes: [...form.compatibleLogicalModelCodes]
   };
 }
+
+const loadCompatibleModelOptions = async (params: Dict = {}) => {
+  const page = await listLogicalModelOptions(params);
+  const selfCode = form.modelCode?.trim();
+  const list = (page.list || [])
+    .filter((item) => item.value !== selfCode)
+    .map((item) => ({
+      ...item,
+      disabled: item.disabled === true || item.meta?.status === 0
+    }));
+  return {...page, list};
+};
 
 async function submit() {
   if (!form.modelCode?.trim()) {

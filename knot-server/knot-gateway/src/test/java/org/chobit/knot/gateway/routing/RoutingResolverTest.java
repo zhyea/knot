@@ -519,6 +519,94 @@ class RoutingResolverTest {
         assertEquals(List.of("m1", "m2"), kept, "空白 model 视为未传，不过滤候选");
     }
 
+    @Test
+    void matchesUnifiedLogicalModelCodeOnDirectTargets() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(
+                targetRow("MODEL", "m1", 60, true),
+                targetRow("MODEL", "m2", 50, false));
+        cache.models.put("m1", model(11L, "m1", 1, "gpt-6-luna"));
+        cache.models.put("m2", model(12L, "m2", 1, "other-model"));
+
+        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "gpt-6-luna"));
+
+        assertEquals(List.of("m1"), kept, "请求统一模型 code 命中候选的 logicalModelCode");
+    }
+
+    @Test
+    void filtersPoolCandidatesByUnifiedLogicalModelCode() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(targetRow("MODEL_POOL", "pool-a", 50, true));
+        cache.pools.put("pool-a", pool("pool-a", "PRIORITY", null));
+        cache.poolItems.put("pool-a", List.of(poolItem("m1", 30, 1), poolItem("m2", 20, 1)));
+        cache.models.put("m1", model(11L, "m1", 1, "gpt-5.2"));
+        cache.models.put("m2", model(12L, "m2", 1, "gpt-6-luna"));
+
+        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "gpt-5.2"));
+
+        assertEquals(List.of("m1"), kept, "池内模型同样按统一模型归属过滤");
+    }
+
+    @Test
+    void compatibilityAllowsReplacementUnifiedModelCandidates() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(
+                targetRow("MODEL", "m1", 60, true),
+                targetRow("MODEL", "m2", 50, false),
+                targetRow("MODEL", "m3", 40, false));
+        cache.models.put("m1", model(11L, "m1", 1, "gpt-5.2"));
+        cache.models.put("m2", model(12L, "m2", 1, "gpt-6-luna"));
+        cache.models.put("m3", model(13L, "m3", 1, "gpt-4o"));
+        cache.compatibilities.put("gpt-5.2", List.of("gpt-6-luna"));
+
+        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "gpt-5.2"));
+
+        assertEquals(List.of("m1", "m2"), kept, "请求兼容来源统一模型时命中自身与承接统一模型候选");
+    }
+
+    @Test
+    void compatibilityIsDirectionalAndDoesNotApplyReverse() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(
+                targetRow("MODEL", "m1", 60, true),
+                targetRow("MODEL", "m2", 50, false));
+        cache.models.put("m1", model(11L, "m1", 1, "gpt-5.2"));
+        cache.models.put("m2", model(12L, "m2", 1, "gpt-6-luna"));
+        cache.compatibilities.put("gpt-5.2", List.of("gpt-6-luna"));
+
+        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "gpt-6-luna"));
+
+        assertEquals(List.of("m2"), kept, "兼容关系单向：请求承接模型不接受来源模型候选");
+    }
+
+    @Test
+    void rejectsWhenCompatibilityIsAbsentOrDisabled() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(targetRow("MODEL", "m1", 100, true));
+        cache.models.put("m1", model(11L, "m1", 1, "gpt-5.2"));
+
+        GatewayUpstreamException error = assertThrows(GatewayUpstreamException.class,
+                () -> resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "gpt-6-luna"));
+
+        assertEquals(ProxyErrorCodeEnum.NO_ROUTING_TARGET.code(), error.code());
+        assertTrue(error.getMessage().contains("gpt-6-luna"));
+    }
+
+    @Test
+    void exactSupplierModelCodeTakesPrecedenceOverUnifiedCompatibility() {
+        baselineConsumerAndRule();
+        cache.targets = List.of(
+                targetRow("MODEL", "m1", 60, true),
+                targetRow("MODEL", "m2", 50, false));
+        cache.models.put("m1", model(11L, "m1", 1, "gpt-5.2"));
+        cache.models.put("m2", model(12L, "m2", 1, "gpt-6-luna"));
+        cache.compatibilities.put("m1", List.of("gpt-6-luna"));
+
+        List<String> kept = codes(resolver().resolveByRule(SECRET_KEY, RULE_CODE, null, null, "m1"));
+
+        assertEquals(List.of("m1"), kept, "请求命中供应商模型精确码时不按统一模型兼容扩散");
+    }
+
     // ---------- 上下文与策略 ----------
 
     @Test
@@ -635,10 +723,15 @@ class RoutingResolverTest {
     }
 
     private static ModelConfigVo model(long id, String code, int status) {
+        return model(id, code, status, null);
+    }
+
+    private static ModelConfigVo model(long id, String code, int status, String logicalModelCode) {
         ModelEntity entity = new ModelEntity();
         entity.setId(id);
         entity.setModelCode(code);
         entity.setUpstreamModel("upstream-" + code);
+        entity.setLogicalModelCode(logicalModelCode);
         entity.setModelType("CHAT");
         entity.setProviderAccountCode("pa-" + code);
         entity.setStatus(status);
@@ -704,13 +797,14 @@ class RoutingResolverTest {
         private final Map<String, ModelPoolConfigVo> pools = new LinkedHashMap<>();
         private final Map<String, List<ModelPoolItemConfigVo>> poolItems = new LinkedHashMap<>();
         private final Map<Long, List<ModelApiBindingConfigVo>> bindings = new LinkedHashMap<>();
+        private final Map<String, List<String>> compatibilities = new LinkedHashMap<>();
 
         StubEntityCache() {
             // 本替身覆写了全部读取方法，缓存 loader 永不触发；但 GatewayConfigQueryService 的
             // 构造器参数在 super(...) 里要建方法引用（configQuery::getAppById），javac 会插入
             // Objects.requireNonNull，所以 configQuery 本身不能为 null，只能给一个"字段全空"的实例。
             super(new GatewayConfigQueryService(null, null, null, null, null, null, null, null, null,
-                            null, CONVERTER),
+                            null, null, CONVERTER),
                     new ResourceTrafficPolicySupport(null, null, null, null),
                     // 刷新执行器：本替身覆写了全部读取方法，refreshAfterWrite 永不触发
                     Runnable::run);
@@ -754,6 +848,11 @@ class RoutingResolverTest {
         @Override
         public List<ModelApiBindingConfigVo> listApiBindingsByModelId(Long modelId) {
             return bindings.getOrDefault(modelId, List.of());
+        }
+
+        @Override
+        public List<String> listCompatibleLogicalModelCodes(String logicalModelCode) {
+            return compatibilities.getOrDefault(logicalModelCode, List.of());
         }
     }
 

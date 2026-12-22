@@ -402,6 +402,19 @@ CREATE TABLE IF NOT EXISTS kb_provider_model_mappings (
   KEY idx_provider_account_model (provider_account_code, model_code, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='统一模型与供应商模型映射';
 
+CREATE TABLE IF NOT EXISTS kb_logical_model_compatibilities (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  logical_model_code VARCHAR(128) NOT NULL COMMENT '请求方统一模型 code（kb_logical_models.model_code），被兼容/被替换方',
+  compatible_logical_model_code VARCHAR(128) NOT NULL COMMENT '可替代的统一模型 code（kb_logical_models.model_code），承接方',
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '启用状态（EnabledStatusEnum）：1-启用 0-停用；停用后请求前者不再接受后者候选',
+  remark VARCHAR(255) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_lm_compat_pair (logical_model_code, compatible_logical_model_code),
+  KEY idx_lm_compat_source (logical_model_code, status),
+  KEY idx_lm_compat_target (compatible_logical_model_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='统一模型兼容（替代）关系';
+
 CREATE TABLE IF NOT EXISTS kx_model_sources (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   source_code VARCHAR(64) NOT NULL,

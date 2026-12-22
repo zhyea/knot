@@ -254,7 +254,7 @@ public class RoutingRuleDebugService {
         }
         RoutingRuleTargetDto selectedTarget = resolveTestTarget(rule, targetType, targetId);
         ModelApiProtocolEnum protocol = resolveTestProtocol(protocolCode, selectedTarget);
-        // 请求体 model 字段可选：传了（供应商模型 model_code）网关只匹配该模型，未传匹配全部候选；
+        // 请求体 model 字段可选：传了（统一模型 code 含兼容替代，或供应商模型 model_code）网关按请求模型过滤候选，未传匹配全部候选；
         // 发往上游的模型标识仍由网关按路由目标的上游模型（kb_models.upstream_model）覆盖
         String model = selectedTarget.targetCode();
         String userPrompt = RoutingRuleDebugSupport.normalizeTestPrompt(prompt);

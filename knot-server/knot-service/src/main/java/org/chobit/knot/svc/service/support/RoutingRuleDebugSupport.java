@@ -114,7 +114,7 @@ public final class RoutingRuleDebugSupport {
     }
 
     /**
-     * 组装调试请求体：保留调用方提交的字段（含可选的 {@code model}，网关据此按供应商模型 model_code 过滤候选），
+     * 组装调试请求体：保留调用方提交的字段（含可选的 {@code model}，网关据此按统一模型 code 含兼容替代或供应商模型 model_code 过滤候选），
      * 再补协议缺省 prompt 字段。
      */
     public static Map<String, Object> buildRequestBody(ModelApiProtocolEnum protocol,

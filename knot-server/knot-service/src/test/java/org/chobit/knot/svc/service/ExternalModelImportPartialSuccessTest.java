@@ -114,7 +114,7 @@ class ExternalModelImportPartialSuccessTest {
     private static LogicalModelDto created(Long id, String code) {
         return new LogicalModelDto(id, code, null, null, null, null, List.of(), List.of(), null, null,
                 List.of(), List.of(), List.of(), null, null, false, false, 0, false, null, null, null,
-                List.of(), 0L);
+                List.of(), 0L, List.of());
     }
 
     /**

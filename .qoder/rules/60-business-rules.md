@@ -50,7 +50,8 @@ description: knot 业务域规则：计费、频控额度、重试、模型路�
 ## 4. 模型 / 路由
 
 - `kb_models`：`model_code` 是**内部业务码**；`upstream_model` NOT NULL，发往上游用。网关只靠 header（`Authorization` + `Rule: <code>`）。⚠ 目标解析**禁止依赖派生 `targetId`**。
-- ⭐ **请求体 `model` 字段是候选过滤条件**（可选，值取供应商模型 `model_code`，2026-12-19 立规）：网关请求体 `model` 非空时，候选模型（规则直挂模型 + 模型池内模型）只保留 `kb_models.model_code` 等于该值的模型（池内先过滤再排序/粘性/负载）；空白视为未传；过滤后无候选 → 502 `NO_ROUTING_TARGET`（消息带 model）。发往上游的模型标识仍按路由目标覆盖，不受该字段影响。调试面板与多维验证的请求体 `model` 原样透传，预设种子不再放 `model-name` 占位符。
+- ⭐ **请求体 `model` 字段是候选过滤条件**（可选，支持统一模型 code 含兼容替代，或供应商模型 `model_code`，2026-12-23 修订）：网关请求体 `model` 非空时，值命中某供应商模型 `model_code`（精确码优先，未删除行）则候选只保留该供应商模型，不再按统一模型扩散；否则按统一模型口径处理，候选模型归属的统一模型 code（`kb_provider_model_mappings` → `kb_logical_models`）落在「请求值 ∪ `kb_logical_model_compatibilities` 中来源=请求值且 `status=1` 的承接统一模型」即通过（单向、单跳，不自动扩展规则未绑定的候选）。池内先过滤再排序/粘性/负载；空白视为未传；过滤后无候选 → 502 `NO_ROUTING_TARGET`（消息带 model）。发往上游的模型标识仍按路由目标覆盖（`upstream_model`），`X-Knot-Model` 与计费仍按实际承接的供应商模型，不受该字段影响。调试面板与多维验证的请求体 `model` 原样透传，预设种子不再放 `model-name` 占位符。
+- 统一模型兼容（`kb_logical_model_compatibilities`）：来源 `logical_model_code` → 承接 `compatible_logical_model_code`，仅影响请求 `model` 过滤；禁止自指、互逆、跨 `model_type`；目标必须存在且启用；改码锁与删除校验计入兼容引用（来源/承接两侧都算）；管理入口在统一模型编辑抽屉「可替代统一模型」多选，复用现有 update 接口，无新增端点/权限绑定；`ConfigCacheDomain.MODEL` 表清单含本表，失效时清空兼容缓存。
 - 模型池：池内必须是同一统一模型；改绑要求池内为空；`model_type` 列已删（join `kb_logical_models` 派生）。
 - 模型 ↔ 统一模型关联走 `kb_provider_model_mappings`（uk on `model_code`，一模型唯一统一模型）。
 - ⭐ options 两个统一模型参数语义分离：`logicalModelCode` = **硬过滤**（模型池编辑）；`preferredLogicalModelCode` = **纯排序**（路由规则目标选择器），SQL `order by (x.logical_model_code = #{p}) desc, <原次序>`，MariaDB DESC 下 NULL 尾随。

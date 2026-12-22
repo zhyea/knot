@@ -47,7 +47,8 @@ public class LogicalModelConverter {
                 entity.getCreatedAt(),
                 entity.getUpdatedAt(),
                 List.of(),
-                null
+                null,
+                List.of()
         );
     }
 
@@ -85,7 +86,23 @@ public class LogicalModelConverter {
                 base.inputModalities(), base.outputModalities(), base.languages(),
                 base.visibility(), base.publishStatus(), base.enabled(), base.deleted(), base.sortOrder(),
                 base.featured(), base.remark(), base.createdAt(), base.updatedAt(),
-                mappings != null ? mappings : List.of(), base.boundCount()
+                mappings != null ? mappings : List.of(), base.boundCount(),
+                base.compatibleLogicalModelCodes() != null ? base.compatibleLogicalModelCodes() : List.of()
+        );
+    }
+
+    public LogicalModelDto withCompatibilities(LogicalModelDto base, List<String> compatibleCodes) {
+        if (base == null) {
+            return null;
+        }
+        return new LogicalModelDto(
+                base.id(), base.modelCode(), base.modelName(), base.modelType(), base.modelFamily(),
+                base.description(),
+                base.tags(), base.useCases(), base.contextWindow(), base.maxOutputTokens(),
+                base.inputModalities(), base.outputModalities(), base.languages(),
+                base.visibility(), base.publishStatus(), base.enabled(), base.deleted(), base.sortOrder(),
+                base.featured(), base.remark(), base.createdAt(), base.updatedAt(), base.mappings(),
+                base.boundCount(), compatibleCodes != null ? compatibleCodes : List.of()
         );
     }
 
@@ -103,7 +120,8 @@ public class LogicalModelConverter {
                 base.inputModalities(), base.outputModalities(), base.languages(),
                 base.visibility(), base.publishStatus(), base.enabled(), base.deleted(), base.sortOrder(),
                 base.featured(), base.remark(), base.createdAt(), base.updatedAt(), base.mappings(),
-                boundCount
+                boundCount,
+                base.compatibleLogicalModelCodes() != null ? base.compatibleLogicalModelCodes() : List.of()
         );
     }
 
@@ -119,7 +137,8 @@ public class LogicalModelConverter {
                 dto.visibility(), dto.publishStatus(), dto.enabled(), dto.deleted(), dto.sortOrder(), dto.featured(),
                 dto.remark(), dto.createdAt(), dto.updatedAt(),
                 dto.mappings() == null ? List.of() : dto.mappings().stream().map(this::toMappingVO).toList(),
-                dto.boundCount()
+                dto.boundCount(),
+                dto.compatibleLogicalModelCodes() == null ? List.of() : dto.compatibleLogicalModelCodes()
         );
     }
 
@@ -135,7 +154,8 @@ public class LogicalModelConverter {
                 item.remark(),
                 item.createdAt(), item.updatedAt(),
                 item.mappings() == null ? List.of() : item.mappings().stream().map(this::toMappingDto).toList(),
-                null
+                null,
+                safeList(item.compatibleLogicalModelCodes())
         );
     }
 

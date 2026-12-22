@@ -41,6 +41,17 @@ class GatewayConfigCacheServiceInvalidateTest {
     }
 
     @Test
+    void invalidateClearsCompatibleLogicalModelCodesCache() throws Exception {
+        GatewayConfigCacheService service = newService();
+        service.listCompatibleLogicalModelCodes("gpt-5.2");
+        assertEquals(1, size(service, "compatibleLogicalModelCodesCache"));
+
+        service.invalidate(EnumSet.of(ConfigCacheDomain.MODEL));
+
+        assertEquals(0, size(service, "compatibleLogicalModelCodesCache"));
+    }
+
+    @Test
     void moderationWordDomainIsSkippedInsteadOfThrowing() throws Exception {
         GatewayConfigCacheService service = newService();
         service.getModelById(1L);
@@ -105,7 +116,7 @@ class GatewayConfigCacheServiceInvalidateTest {
     private static final class EmptyQuery extends GatewayConfigQueryService {
 
         private EmptyQuery() {
-            super(null, null, null, null, null, null, null, null, null, null, null);
+            super(null, null, null, null, null, null, null, null, null, null, null, null);
         }
 
         /** 本测试只看缓存的条目数与失效范围，取不到数据即可；不覆写就会落到真 Mapper 上 NPE。 */
@@ -117,6 +128,11 @@ class GatewayConfigCacheServiceInvalidateTest {
         @Override
         public AppConfigVo getAppById(Long id) {
             return null;
+        }
+
+        @Override
+        public java.util.List<String> listCompatibleLogicalModelCodes(String logicalModelCode) {
+            return java.util.List.of();
         }
     }
 }

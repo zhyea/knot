@@ -73,15 +73,16 @@ public class RoutingResolver {
      *
      * @param stickyKey 粘性路由键（请求头原值，未传为 null）；仅当目标模型池开启粘性路由时参与池内首选的选择
      * @param protocol  本次请求的接口协议；为 null（未识别协议）时不作过滤，沿用原有候选链
-     * @param model     请求体 model 字段（供应商模型 model_code，可选）；非空时只保留匹配的候选模型
+     * @param model     请求体 model 字段（统一模型 code 或供应商模型 model_code，可选）；非空时按请求模型过滤候选
      */
     public ResolvedRouting resolveByRule(String secretKey, String ruleCode, String stickyKey,
                                          ModelApiProtocolEnum protocol, String model) {
         RuleAccess access = resolveAccess(secretKey, ruleCode);
         RoutingRuleConfigVo rule = access.rule();
         String modelCode = StringUtils.trimToNull(model);
+        RequestedModelFilter modelFilter = buildModelFilter(modelCode);
         List<RoutingRuleTargetDto> candidates =
-                resolveCandidateModels(rule.ruleCode(), stickyKey, rule.selectionStrategy(), modelCode);
+                resolveCandidateModels(rule.ruleCode(), stickyKey, rule.selectionStrategy(), modelFilter);
         if (candidates.isEmpty()) {
             if (modelCode != null) {
                 throw new GatewayUpstreamException(
@@ -198,14 +199,15 @@ public class RoutingResolver {
     }
 
     private List<RoutingRuleTargetDto> resolveCandidateModels(String ruleCode, String stickyKey,
-                                                              String strategyCode, String modelCode) {
+                                                              String strategyCode,
+                                                              RequestedModelFilter modelFilter) {
         List<RoutingRuleTargetDto> orderedTargets = orderTargets(ruleCode, strategyCode);
         if (orderedTargets.isEmpty()) {
             return List.of();
         }
         List<RoutingRuleTargetDto> candidates = new ArrayList<>();
         for (RoutingRuleTargetDto target : orderedTargets) {
-            candidates.addAll(resolveTargetCandidates(target, stickyKey, modelCode));
+            candidates.addAll(resolveTargetCandidates(target, stickyKey, modelFilter));
         }
         return candidates;
     }
@@ -326,12 +328,12 @@ public class RoutingResolver {
     }
 
     private List<RoutingRuleTargetDto> resolveTargetCandidates(RoutingRuleTargetDto target, String stickyKey,
-                                                               String modelCode) {
+                                                               RequestedModelFilter modelFilter) {
         if (RouteTargetTypeEnum.MODEL.code().equals(target.targetType())) {
             // 按存储主键 targetCode 取模型：targetId 是 left join 派生的可空值（目标被删即失效）
             ModelConfigVo model = dataService.getModelByCode(target.targetCode());
             if (model == null || !EnabledStatusEnum.isEnabled(model.status())
-                    || !matchesModelCode(model, modelCode)) {
+                    || !modelFilter.matches(model)) {
                 return List.of();
             }
             return List.of(new RoutingRuleTargetDto(
@@ -354,20 +356,20 @@ public class RoutingResolver {
         if (pool == null || !EnabledStatusEnum.isEnabled(pool.status())) {
             return List.of();
         }
-        return resolvePoolCandidates(pool, target, stickyKey, modelCode);
+        return resolvePoolCandidates(pool, target, stickyKey, modelFilter);
     }
 
     private List<RoutingRuleTargetDto> resolvePoolCandidates(ModelPoolConfigVo pool,
                                                              RoutingRuleTargetDto target,
                                                              String stickyKey,
-                                                             String modelCode) {
+                                                             RequestedModelFilter modelFilter) {
         // 池条目只存 model_code，模型实体（含主键 id，下游取凭据/协议绑定用）按 code 从缓存解析
         List<PoolItemCandidate> available = dataService.listModelPoolItemsByPoolCode(pool.poolCode()).stream()
                 .filter(item -> EnabledStatusEnum.isEnabled(item.status()))
                 .map(item -> new PoolItemCandidate(item, dataService.getModelByCode(item.modelCode())))
                 .filter(candidate -> candidate.model() != null
                         && EnabledStatusEnum.isEnabled(candidate.model().status())
-                        && matchesModelCode(candidate.model(), modelCode))
+                        && modelFilter.matches(candidate.model()))
                 .toList();
         // 池内选中顺序由模型池的 selection_strategy 决定：首个即本次选中，其余为故障转移候选
         // P8：池内 N 个模型在途值一次性批量预取（redis 档合并为单次 MGET），替代逐个串行 GET
@@ -402,12 +404,51 @@ public class RoutingResolver {
                 .toList();
     }
 
-    /** model 过滤：未传时全部候选通过；传了则匹配供应商模型 model_code。 */
-    private boolean matchesModelCode(ModelConfigVo model, String requested) {
-        if (requested == null) {
-            return true;
+    /**
+     * 解析本次请求的模型过滤条件：未传 model 时不过滤；传了先按供应商模型精确码判定，
+     * 精确码优先且不再按统一模型扩散；否则接受请求的统一模型 code 及启用中的兼容承接统一模型 code。
+     */
+    private RequestedModelFilter buildModelFilter(String requestedModel) {
+        if (requestedModel == null) {
+            return RequestedModelFilter.none();
         }
-        return requested.equals(model.modelCode());
+        if (dataService.getModelByCode(requestedModel) != null) {
+            return new RequestedModelFilter(true, requestedModel, true, Set.of());
+        }
+        LinkedHashSet<String> accepted = new LinkedHashSet<>();
+        accepted.add(requestedModel);
+        List<String> compatible = dataService.listCompatibleLogicalModelCodes(requestedModel);
+        if (compatible != null) {
+            accepted.addAll(compatible);
+        }
+        return new RequestedModelFilter(true, requestedModel, false, Set.copyOf(accepted));
+    }
+
+    /**
+     * 请求体 model 过滤条件（一次请求只解析一次）。
+     * 未传 model 时全部候选通过；传了供应商模型 code 时只匹配该 code；
+     * 否则匹配候选的统一模型归属是否落在请求值及兼容承接统一模型集合内。
+     */
+    private record RequestedModelFilter(boolean active, String requested, boolean exactSupplier,
+                                        Set<String> acceptedLogicalModels) {
+
+        static RequestedModelFilter none() {
+            return new RequestedModelFilter(false, null, false, Set.of());
+        }
+
+        boolean matches(ModelConfigVo model) {
+            if (!active) {
+                return true;
+            }
+            if (requested.equals(model.modelCode())) {
+                return true;
+            }
+            if (exactSupplier) {
+                return false;
+            }
+            return model.logicalModelCode() != null
+                    && acceptedLogicalModels.contains(model.logicalModelCode());
+        }
     }
 
     private record PoolItemCandidate(ModelPoolItemConfigVo item, ModelConfigVo model) {

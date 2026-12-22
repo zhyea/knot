@@ -217,7 +217,8 @@ public class ExternalModelService {
                 null,
                 null,
                 List.of(),
-                null
+                null,
+                List.of()
         );
     }
 
