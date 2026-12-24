@@ -668,20 +668,33 @@ INSERT IGNORE INTO kb_provider_discount_policies (id, model_code, discount_type,
 -- 模型
 -- 上游 host 一律来自 kb_provider_accounts.base_url；base_path 只放模型级路径前缀
 -- （如供应商给每个模型分配的 endpoint_id），空串表示无前缀。
-INSERT IGNORE INTO kb_models (id, provider_account_code, model_code, upstream_model, version, base_path, status) VALUES
-(1, 'openai-default', 'gpt-4o', 'gpt-4o', '2024-08-06', '', 1),
-(2, 'openai-default', 'gpt-4o-mini', 'gpt-4o-mini', '2024-07-18', '', 1),
-(3, 'openai-default', 'text-embedding-3-large', 'text-embedding-3-large', '2024-01-01', '', 1),
-(4, 'anthropic-default', 'claude-sonnet-4-20250514', 'claude-sonnet-4-20250514', '2025-05-14', '', 1),
-(5, 'anthropic-default', 'claude-haiku-3-5-20241022', 'claude-haiku-3-5-20241022', '2024-10-22', '', 1),
-(6, 'deepseek-default', 'deepseek-chat', 'deepseek-chat', '2024-08-01', '', 1),
-(7, 'deepseek-default', 'deepseek-reasoner', 'deepseek-reasoner', '2025-01-20', '', 1),
-(8, 'qwen-default', 'qwen-image', 'qwen-image', '2025-08-01', '', 1),
-(9, 'qwen-default', 'qwen-image-edit', 'qwen-image-edit', '2025-08-01', '', 1),
-(10, 'openai-default', 'gpt-image-1', 'gpt-image-1', '2025-04-01', '', 1),
+INSERT IGNORE INTO kb_models (id, model_code, upstream_model, version, base_path, status) VALUES
+(1, 'gpt-4o', 'gpt-4o', '2024-08-06', '', 1),
+(2, 'gpt-4o-mini', 'gpt-4o-mini', '2024-07-18', '', 1),
+(3, 'text-embedding-3-large', 'text-embedding-3-large', '2024-01-01', '', 1),
+(4, 'claude-sonnet-4-20250514', 'claude-sonnet-4-20250514', '2025-05-14', '', 1),
+(5, 'claude-haiku-3-5-20241022', 'claude-haiku-3-5-20241022', '2024-10-22', '', 1),
+(6, 'deepseek-chat', 'deepseek-chat', '2024-08-01', '', 1),
+(7, 'deepseek-reasoner', 'deepseek-reasoner', '2025-01-20', '', 1),
+(8, 'qwen-image', 'qwen-image', '2025-08-01', '', 1),
+(9, 'qwen-image-edit', 'qwen-image-edit', '2025-08-01', '', 1),
+(10, 'gpt-image-1', 'gpt-image-1', '2025-04-01', '', 1),
 -- Bedrock：账户 base_url 留 NULL，host 由凭据里的 region + endpointType 派生
-(11, 'aws-bedrock-runtime', 'bedrock-claude-sonnet-4', 'anthropic.claude-sonnet-4-20250514-v1:0', '2025-05-14', '', 1),
-(12, 'aws-bedrock-mantle', 'bedrock-gpt56-luna', 'openai.gpt-5.6-luna', '2026-01-01', '', 1);
+(11, 'bedrock-claude-sonnet-4', 'anthropic.claude-sonnet-4-20250514-v1:0', '2025-05-14', '', 1),
+(12, 'bedrock-gpt56-luna', 'openai.gpt-5.6-luna', '2026-01-01', '', 1);
+INSERT IGNORE INTO kb_model_accounts (model_code, provider_account_code, weight, priority, status) VALUES
+('gpt-4o', 'openai-default', 100, 100, 1),
+('gpt-4o-mini', 'openai-default', 100, 100, 1),
+('text-embedding-3-large', 'openai-default', 100, 100, 1),
+('claude-sonnet-4-20250514', 'anthropic-default', 100, 100, 1),
+('claude-haiku-3-5-20241022', 'anthropic-default', 100, 100, 1),
+('deepseek-chat', 'deepseek-default', 100, 100, 1),
+('deepseek-reasoner', 'deepseek-default', 100, 100, 1),
+('qwen-image', 'qwen-default', 100, 100, 1),
+('qwen-image-edit', 'qwen-default', 100, 100, 1),
+('gpt-image-1', 'openai-default', 100, 100, 1),
+('bedrock-claude-sonnet-4', 'aws-bedrock-runtime', 100, 100, 1),
+('bedrock-gpt56-luna', 'aws-bedrock-mantle', 100, 100, 1);
 
 INSERT IGNORE INTO kb_model_pools (id, pool_code, name, logical_model_code, selection_strategy, status, remark) VALUES
 (1, 'chat-premium-pool', 'Premium Chat Pool', 'knot-chat-premium', 'WEIGHTED', 1, 'Premium chat routing pool'),
@@ -714,12 +727,12 @@ INSERT IGNORE INTO kb_logical_models (
   'PUBLIC', 2, 1, 20, 0, 'Economy provider route');
 
 INSERT IGNORE INTO kb_provider_model_mappings (
-  id, logical_model_code, provider_account_code, model_code, provider_model_name, status, priority
+  id, logical_model_code, model_code, provider_model_name, status, priority
 ) VALUES
-(1, 'knot-chat-premium', 'openai-default', 'gpt-4o', 'gpt-4o', 1, 10),
-(2, 'knot-chat-premium', 'anthropic-default', 'claude-sonnet-4-20250514', 'claude-sonnet-4-20250514', 1, 20),
-(3, 'knot-chat-economy', 'openai-default', 'gpt-4o-mini', 'gpt-4o-mini', 1, 10),
-(4, 'knot-chat-economy', 'deepseek-default', 'deepseek-chat', 'deepseek-chat', 1, 20);
+(1, 'knot-chat-premium', 'gpt-4o', 'gpt-4o', 1, 10),
+(2, 'knot-chat-premium', 'claude-sonnet-4-20250514', 'claude-sonnet-4-20250514', 1, 20),
+(3, 'knot-chat-economy', 'gpt-4o-mini', 'gpt-4o-mini', 1, 10),
+(4, 'knot-chat-economy', 'deepseek-chat', 'deepseek-chat', 1, 20);
 
 INSERT IGNORE INTO kx_model_sources (
   id, source_code, source_name, source_url, api_url, source_type, status
@@ -806,9 +819,11 @@ INSERT IGNORE INTO kb_provider_accounts (id, provider_code, code, account_type, 
 (7, 'openrouter', 'openrouter-jev', 'RELAY', 'https://openrouter.ai/api/v1', 1);
 
 -- 2) 模型：DECISIONS 协议专用（JEV 只吃 decisions 入参，不参与对话路由）
-INSERT IGNORE INTO kb_models (id, provider_account_code, model_code, upstream_model, version, base_path, status, remark) VALUES
-(13, 'openrouter-jev', 'jev-billing-judge', 'typesafe/jev-1.13-20260917', '2026-09-17', '', 1,
+INSERT IGNORE INTO kb_models (id, model_code, upstream_model, version, base_path, status, remark) VALUES
+(13, 'jev-billing-judge', 'typesafe/jev-1.13-20260917', '2026-09-17', '', 1,
  'JEV 计费裁判专用模型；仅供 jev-billing-judge 规则使用');
+INSERT IGNORE INTO kb_model_accounts (model_code, provider_account_code, weight, priority, status) VALUES
+('jev-billing-judge', 'openrouter-jev', 100, 100, 1);
 
 -- 3) 模型 API 绑定：DECISIONS 协议（入参 state/questions，出参 answers 映射）
 --    api_path 留空：走协议默认路径，由网关 DECISIONS 端点统一路由。

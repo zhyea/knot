@@ -6,9 +6,11 @@
     <sql id="logicalModelCodeExpr">(select pm2.logical_model_code from kb_provider_model_mappings pm2 join kb_logical_models lm2 on lm2.model_code = pm2.logical_model_code where pm2.model_code = m.model_code and lm2.is_deleted = 0 order by pm2.id asc limit 1)</sql>
     <sql id="modelTypeExpr">(select lm2.model_type from kb_provider_model_mappings pm2 join kb_logical_models lm2 on lm2.model_code = pm2.logical_model_code where pm2.model_code = m.model_code and lm2.is_deleted = 0 order by pm2.id asc limit 1)</sql>
     <sql id="modelFamilyExpr">(select lm2.model_family from kb_provider_model_mappings pm2 join kb_logical_models lm2 on lm2.model_code = pm2.logical_model_code where pm2.model_code = m.model_code and lm2.is_deleted = 0 order by pm2.id asc limit 1)</sql>
+    <!-- 主展示账户：按绑定优先级降序、先绑先取 -->
+    <sql id="primaryAccountCodeExpr">(select ma2.provider_account_code from kb_model_accounts ma2 where ma2.model_code = m.model_code order by ma2.priority desc, ma2.id asc limit 1)</sql>
 
     <sql id="ModelSelectColumns">
-        m.id, m.provider_account_code, m.model_code, m.upstream_model, m.version, m.base_path, m.remark, m.billing_rule_code, m.status,
+        m.id, <include refid="primaryAccountCodeExpr"/> AS provider_account_code, m.model_code, m.upstream_model, m.version, m.base_path, m.remark, m.billing_rule_code, m.account_selection_strategy, m.status,
         m.is_deleted, m.created_at, m.updated_at,
         <include refid="logicalModelCodeExpr"/> AS logical_model_code,
         <include refid="modelTypeExpr"/> AS model_type,
@@ -18,7 +20,7 @@
 
     <sql id="ModelFromClause">
         from kb_models m
-        left join kb_provider_accounts pa on m.provider_account_code = pa.code
+        left join kb_provider_accounts pa on pa.code = <include refid="primaryAccountCodeExpr"/>
         left join kb_providers p on pa.provider_code = p.code
     </sql>
 
@@ -73,19 +75,19 @@
     </select>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        insert into kb_models(provider_account_code, model_code, upstream_model, version, base_path, remark, billing_rule_code, status)
-        values(#{providerAccountCode}, #{modelCode}, #{upstreamModel}, #{version}, #{basePath}, #{remark}, #{billingRuleCode}, #{status})
+        insert into kb_models(model_code, upstream_model, version, base_path, remark, billing_rule_code, account_selection_strategy, status)
+        values(#{modelCode}, #{upstreamModel}, #{version}, #{basePath}, #{remark}, #{billingRuleCode}, #{accountSelectionStrategy}, #{status})
     </insert>
 
     <update id="update">
         update kb_models
-        set provider_account_code = #{providerAccountCode},
-            model_code = #{modelCode},
+        set model_code = #{modelCode},
             upstream_model = #{upstreamModel},
             version = #{version},
             base_path = #{basePath},
             remark = #{remark},
             billing_rule_code = #{billingRuleCode},
+            account_selection_strategy = #{accountSelectionStrategy},
             status = #{status}
         where id = #{id}
           and is_deleted = 0

@@ -30,12 +30,13 @@ class GatewayOutageControllerTest {
     /** 桩子类：记录调用参数并回灌预置响应，避免 JDK 25 下 mock 具体类的 Byte Buddy 限制。 */
     static class StubGatewayOutageRunner extends GatewayOutageRunner {
         List<GatewayOutageItem> itemsToReturn = List.of();
-        GatewayOutageAck releaseAck = new GatewayOutageAck("r", "m", "release", false, 0L, "");
-        GatewayOutageAck ejectAck = new GatewayOutageAck("r", "m", "eject", true, 1L, "MANUAL");
+        GatewayOutageAck releaseAck = new GatewayOutageAck("r", "m", "a", "release", false, 0L, "");
+        GatewayOutageAck ejectAck = new GatewayOutageAck("r", "m", "a", "eject", true, 1L, "MANUAL");
         String lastListBaseUrl;
         String lastListToken;
         String lastListRule;
         String lastListModel;
+        String lastListAccount;
         String lastReleaseBaseUrl;
         String lastReleaseToken;
         GatewayOutageReleaseRequest lastReleaseReq;
@@ -45,11 +46,12 @@ class GatewayOutageControllerTest {
 
         @Override
         public List<GatewayOutageItem> listOutages(String gatewayBaseUrl, String adminToken,
-                                                  String ruleCode, String modelCode) {
+                                                  String ruleCode, String modelCode, String accountCode) {
             this.lastListBaseUrl = gatewayBaseUrl;
             this.lastListToken = adminToken;
             this.lastListRule = ruleCode;
             this.lastListModel = modelCode;
+            this.lastListAccount = accountCode;
             return itemsToReturn;
         }
 
@@ -92,18 +94,20 @@ class GatewayOutageControllerTest {
     @Test
     @DisplayName("list 委托 runner 并透传 baseUrl / token / 过滤参数")
     void listDelegates() throws Exception {
-        GatewayOutageItem item = new GatewayOutageItem("r1", "m1", 0, 0, 0L, 1L, 0L, 60000L, "MANUAL");
+        GatewayOutageItem item = new GatewayOutageItem("r1", "m1", "a1", 0, 0, 0L, 1L, 0L, 60000L, "MANUAL");
         runner.itemsToReturn = List.of(item);
 
-        mockMvc.perform(get("/api/gateway/outages").param("ruleCode", "r1"))
+        mockMvc.perform(get("/api/gateway/outages").param("ruleCode", "r1").param("accountCode", "a1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].ruleCode").value("r1"))
+                .andExpect(jsonPath("$[0].accountCode").value("a1"))
                 .andExpect(jsonPath("$[0].reason").value("MANUAL"));
 
         org.junit.jupiter.api.Assertions.assertEquals("http://gw:9090", runner.lastListBaseUrl);
         org.junit.jupiter.api.Assertions.assertEquals("tok", runner.lastListToken);
         org.junit.jupiter.api.Assertions.assertEquals("r1", runner.lastListRule);
         org.junit.jupiter.api.Assertions.assertNull(runner.lastListModel);
+        org.junit.jupiter.api.Assertions.assertEquals("a1", runner.lastListAccount);
     }
 
     @Test
@@ -111,14 +115,14 @@ class GatewayOutageControllerTest {
     void releaseDelegates() throws Exception {
         mockMvc.perform(post("/api/gateway/outages/release")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"ruleCode\":\"r1\",\"modelCode\":\"m1\"}"))
+                        .content("{\"ruleCode\":\"r1\",\"modelCode\":\"m1\",\"accountCode\":\"a1\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.action").value("release"))
                 .andExpect(jsonPath("$.ejected").value(false));
 
         org.junit.jupiter.api.Assertions.assertEquals("http://gw:9090", runner.lastReleaseBaseUrl);
         org.junit.jupiter.api.Assertions.assertEquals("tok", runner.lastReleaseToken);
-        org.junit.jupiter.api.Assertions.assertEquals(new GatewayOutageReleaseRequest("r1", "m1"),
+        org.junit.jupiter.api.Assertions.assertEquals(new GatewayOutageReleaseRequest("r1", "m1", "a1"),
                 runner.lastReleaseReq);
     }
 
@@ -127,7 +131,7 @@ class GatewayOutageControllerTest {
     void ejectDelegates() throws Exception {
         mockMvc.perform(post("/api/gateway/outages/eject")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"ruleCode\":\"r1\",\"modelCode\":\"m1\",\"cooldownSec\":120}"))
+                        .content("{\"ruleCode\":\"r1\",\"modelCode\":\"m1\",\"accountCode\":\"a1\",\"cooldownSec\":120}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.action").value("eject"))
                 .andExpect(jsonPath("$.ejected").value(true));
@@ -137,6 +141,7 @@ class GatewayOutageControllerTest {
         org.junit.jupiter.api.Assertions.assertNotNull(runner.lastEjectReq);
         org.junit.jupiter.api.Assertions.assertEquals("r1", runner.lastEjectReq.ruleCode());
         org.junit.jupiter.api.Assertions.assertEquals("m1", runner.lastEjectReq.modelCode());
+        org.junit.jupiter.api.Assertions.assertEquals("a1", runner.lastEjectReq.accountCode());
         org.junit.jupiter.api.Assertions.assertEquals(120, runner.lastEjectReq.cooldownSec());
     }
 
@@ -145,7 +150,7 @@ class GatewayOutageControllerTest {
     void releaseRejectsBlank() throws Exception {
         mockMvc.perform(post("/api/gateway/outages/release")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"ruleCode\":\"r1\",\"modelCode\":\"\"}"))
+                        .content("{\"ruleCode\":\"r1\",\"modelCode\":\"\",\"accountCode\":\"a1\"}"))
                 .andExpect(status().isBadRequest());
     }
 }

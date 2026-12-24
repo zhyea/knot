@@ -78,11 +78,12 @@ class AsyncTaskSubmitUsageTest {
         OutageKeys outageKeys = new OutageKeys("test");
         UpstreamProxyClient proxy = new UpstreamProxyClient(null, null, null, null, null, null) {
             @Override
-            public UpstreamRequestContext buildRequestContext(Map<String, Object> requestBody,
-                                                             MediaType contentType,
-                                                             RoutingRuleTargetDto target,
-                                                             ModelApiProtocolEnum protocol,
-                                                             String traceparent, String requestId) {
+            public UpstreamRequestContext buildModelRequestContext(Map<String, Object> requestBody,
+                                                                   MediaType contentType,
+                                                                   Long modelId,
+                                                                   ModelApiProtocolEnum protocol,
+                                                                   String traceparent, String requestId,
+                                                                   String providerAccountCode) {
                 // 本用例不关心上游上下文：请求处理器只把它挂在属性上供流式补记日志用
                 return null;
             }
@@ -107,7 +108,7 @@ class AsyncTaskSubmitUsageTest {
         };
         return new GatewayRequestHandler(proxy, null, guard, null, null, loadStore,
                 new ModelLoadKeys("test"), null, new OutageTracker(null, outageKeys), outageKeys,
-                null, "traffic-topic", null, null, asyncSupport);
+                null, "traffic-topic", null, null, asyncSupport, RuntimeTestAccounts.single());
     }
 
     private static GatewayRequestContext context() {

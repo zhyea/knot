@@ -163,11 +163,12 @@ class GatewayRequestHandlerLoadReleaseTest {
     private GatewayRequestHandler handler(ModelLoadStore loadStore, GatewayTrafficGuard guard, ProxyResult result) {
         UpstreamProxyClient proxy = new UpstreamProxyClient(null, null, null, null, null, null) {
             @Override
-            public UpstreamRequestContext buildRequestContext(Map<String, Object> requestBody,
-                                                             MediaType contentType,
-                                                             RoutingRuleTargetDto target,
-                                                             ModelApiProtocolEnum protocol,
-                                                             String traceparent, String requestId) {
+            public UpstreamRequestContext buildModelRequestContext(Map<String, Object> requestBody,
+                                                                   MediaType contentType,
+                                                                   Long modelId,
+                                                                   ModelApiProtocolEnum protocol,
+                                                                   String traceparent, String requestId,
+                                                                   String providerAccountCode) {
                 // 本用例不关心上游上下文：请求处理器只把它挂在属性上供流式补记日志用
                 return null;
             }
@@ -180,7 +181,7 @@ class GatewayRequestHandlerLoadReleaseTest {
         return new GatewayRequestHandler(proxy, null, guard, null, null, loadStore,
                 loadKeys(), null,
                 new OutageTracker(null, new OutageKeys("test")), new OutageKeys("test"),
-                null, "traffic-topic", null, Schedulers.immediate(), null);
+                null, "traffic-topic", null, Schedulers.immediate(), null, RuntimeTestAccounts.single());
     }
 
     private static GatewayRequestContext context(List<RoutingRuleTargetDto> candidates) {

@@ -3,7 +3,7 @@
     <div class="section-head">
       <div>
         <h3>当前摘除目标</h3>
-        <p>实时反映本规则下各供应商模型的健康状态（异常摘除 / 探活中）。数据来自网关运行时，操作即时生效。</p>
+        <p>实时反映本规则下各供应商模型 / 账户的健康状态（异常摘除 / 探活中）。数据来自网关运行时，操作即时生效。</p>
       </div>
       <el-button text type="primary" :loading="loading" @click="refresh">
         <el-icon>
@@ -15,6 +15,7 @@
 
     <el-table v-if="items.length" :data="items" border size="small" class="outage-table">
       <el-table-column prop="modelCode" label="模型" min-width="140" show-overflow-tooltip/>
+      <el-table-column prop="accountCode" label="账户" min-width="140" show-overflow-tooltip/>
       <el-table-column label="状态" width="100" align="center">
         <template #default="{ row }">
           <el-tag :type="isEjected(row) ? 'danger' : 'warning'" size="small">
@@ -52,6 +53,19 @@
           <el-option v-for="code in modelCodes" :key="code" :label="code" :value="code"/>
         </el-select>
       </el-form-item>
+      <el-form-item label="账户" required>
+        <el-select
+          v-model="ejectForm.accountCode"
+          placeholder="选择或输入账户 code"
+          filterable
+          allow-create
+          default-first-option
+          clearable
+          style="width: 200px"
+        >
+          <el-option v-for="code in accountCodes" :key="code" :label="code" :value="code"/>
+        </el-select>
+      </el-form-item>
       <el-form-item label="冷却(秒)">
         <el-input-number v-model="ejectForm.cooldownSec" :min="1" :max="3600" :step="10" style="width: 120px"/>
       </el-form-item>
@@ -66,7 +80,7 @@
 </template>
 
 <script setup lang="ts">
-import {reactive, ref} from "vue";
+import {computed, reactive, ref} from "vue";
 import {ElMessage} from "element-plus";
 import {Refresh} from "@element-plus/icons-vue";
 import {listGatewayOutages, releaseGatewayOutage, ejectGatewayOutage, type GatewayOutageItem} from "@/api/gatewayOutage";
@@ -90,7 +104,11 @@ type OutageRow = GatewayOutageItem & { _acting?: boolean };
 const items = ref<OutageRow[]>([]);
 const loading = ref(false);
 const ejecting = ref(false);
-const ejectForm = reactive({modelCode: "", cooldownSec: 60, reason: ""});
+const ejectForm = reactive({modelCode: "", accountCode: "", cooldownSec: 60, reason: ""});
+/** 手动摘除账户候选：优先取当前摘除列表里的账户，也允许直接输入任意账户 code */
+const accountCodes = computed(() =>
+  Array.from(new Set(items.value.map((item) => item.accountCode).filter((code): code is string => Boolean(code))))
+);
 
 /** 拉取本规则下的摘除 / 探活目标。网关不可达时静默降级为空态（不阻塞表单）。 */
 async function refresh() {
@@ -135,8 +153,8 @@ function formatCooldown(row: OutageRow): string {
 async function releaseOutage(row: OutageRow) {
   row._acting = true;
   try {
-    await releaseGatewayOutage({ruleCode: props.ruleCode, modelCode: row.modelCode});
-    ElMessage.success(`已恢复 ${row.modelCode}`);
+    await releaseGatewayOutage({ruleCode: props.ruleCode, modelCode: row.modelCode, accountCode: row.accountCode});
+    ElMessage.success(`已恢复 ${row.modelCode} / ${row.accountCode}`);
     await refresh();
   } catch {
     /* 错误已由全局拦截器提示 */
@@ -150,16 +168,22 @@ async function submitEject() {
     ElMessage.warning("请选择或输入模型 code");
     return;
   }
+  if (!ejectForm.accountCode) {
+    ElMessage.warning("请选择或输入账户 code");
+    return;
+  }
   ejecting.value = true;
   try {
     await ejectGatewayOutage({
       ruleCode: props.ruleCode,
       modelCode: ejectForm.modelCode,
+      accountCode: ejectForm.accountCode,
       cooldownSec: ejectForm.cooldownSec,
       reason: ejectForm.reason || undefined
     });
-    ElMessage.success(`已手动摘除 ${ejectForm.modelCode}`);
+    ElMessage.success(`已手动摘除 ${ejectForm.modelCode} / ${ejectForm.accountCode}`);
     ejectForm.modelCode = "";
+    ejectForm.accountCode = "";
     ejectForm.reason = "";
     await refresh();
   } catch {

@@ -20,11 +20,15 @@ public interface ModelConverter {
     @Mapping(target = "rateLimitPolicy", ignore = true)
     @Mapping(target = "quotaPolicies", ignore = true)
     @Mapping(target = "apiBindings", ignore = true)
+    @Mapping(target = "accounts", ignore = true)
+    @Mapping(target = "accountCount", ignore = true)
     ModelDto toDto(ModelEntity entity);
 
     @Mapping(source = "enabled", target = "status", qualifiedByName = "enabledToStatus")
     @Mapping(target = "providerName", ignore = true)
     @Mapping(target = "providerCode", ignore = true)
+    // 账户绑定列表是只读派生展示字段（主展示账户），不写回实体
+    @Mapping(target = "providerAccountCode", ignore = true)
     // modelType 派生自绑定的统一模型，不允许从请求写回；logicalModelCode 来自请求，
     // 但只经 kb_provider_model_mappings 落库，不写 kb_models 列；billingRuleCode 来自请求（按业务码绑定）
     @Mapping(target = "modelType", ignore = true)
@@ -45,6 +49,8 @@ public interface ModelConverter {
     ModelItem toVO(ModelDto dto);
 
     @Mapping(target = "providerName", ignore = true)
+    @Mapping(target = "accounts", ignore = true)
+    @Mapping(target = "accountCount", ignore = true)
     ModelDto toDto(ModelItem vo);
 
     List<ModelItem> toVOList(List<ModelDto> dtos);

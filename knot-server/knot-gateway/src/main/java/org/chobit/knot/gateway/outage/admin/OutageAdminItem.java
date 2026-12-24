@@ -19,6 +19,7 @@ import org.chobit.knot.gateway.outage.OutageState;
 public record OutageAdminItem(
         String ruleCode,
         String modelCode,
+        String accountCode,
         int failures,
         int slows,
         long windowEndAt,
@@ -36,6 +37,7 @@ public record OutageAdminItem(
         return new OutageAdminItem(
                 entry.ruleCode(),
                 entry.modelCode(),
+                entry.accountCode(),
                 state.failures(),
                 state.slows(),
                 state.windowEndAt(),

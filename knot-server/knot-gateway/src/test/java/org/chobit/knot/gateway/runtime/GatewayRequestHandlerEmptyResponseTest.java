@@ -119,11 +119,12 @@ class GatewayRequestHandlerEmptyResponseTest {
         loadStore = new CaffeineModelLoadStore(100L, 60L);
         UpstreamProxyClient proxy = new UpstreamProxyClient(null, null, null, null, null, null) {
             @Override
-            public UpstreamRequestContext buildRequestContext(Map<String, Object> requestBody,
-                                                             MediaType contentType,
-                                                             RoutingRuleTargetDto target,
-                                                             ModelApiProtocolEnum protocol,
-                                                             String traceparent, String requestId) {
+            public UpstreamRequestContext buildModelRequestContext(Map<String, Object> requestBody,
+                                                                   MediaType contentType,
+                                                                   Long modelId,
+                                                                   ModelApiProtocolEnum protocol,
+                                                                   String traceparent, String requestId,
+                                                                   String providerAccountCode) {
                 // 记下真正要发给供应商的那份；上游上下文本身只被挂在属性上供流式补记日志用
                 outboundBody = requestBody;
                 return null;
@@ -138,7 +139,7 @@ class GatewayRequestHandlerEmptyResponseTest {
         return new GatewayRequestHandler(proxy, null, guard, null, null, loadStore,
                 loadKeys(), null,
                 new OutageTracker(null, new OutageKeys("test")), new OutageKeys("test"),
-                null, "traffic-topic", null, Schedulers.immediate(), null);
+                null, "traffic-topic", null, Schedulers.immediate(), null, RuntimeTestAccounts.single());
     }
 
     private GatewayRequestContext context(List<RoutingRuleTargetDto> candidates, RetryPolicy retryPolicy) {

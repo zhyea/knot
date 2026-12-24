@@ -6,6 +6,7 @@
     :loading="loading"
     :disabled="disabled"
     :placeholder="placeholder"
+    :multiple="multiple"
     filterable
     clearable
     leaf-only
@@ -26,20 +27,19 @@ defineOptions({inheritAttrs: false});
 /**
  * 供应商账户两级树下拉：父行=供应商（只展开/折叠），子行=账户（选中值恒为账户 code）。
  *
- * <p>取代旧 {@code ProviderAccountSelect}（RemoteEntitySelect 平铺口径，label 靠
- * "供应商 / 账户码"斜杠拼接人眼分组）。旧组件随本组件接入后删除。</p>
- *
  * <p>数据策略：账户是配置型数据（个位数供应商 × 少量账户），onMounted 翻页聚合全量
  * （单页上限 50 = 后端 OptionQuery.MAX_PAGE_SIZE）后交给 TreeSelect 本地过滤；
- * 已选账户经 values 单查回显——enabledOnly=false 才能带回禁用账户（旧组件同路径），
+ * 已选账户经 values 单查回显——enabledOnly=false 才能带回禁用账户，
  * 合并进树后禁用账户可见但禁选，不存在"已选项从树上消失"的退化。</p>
  */
 const props = defineProps({
-  modelValue: {type: [String, Number] as PropType<string | number | null>, default: null},
+  modelValue: {type: [String, Number, Array] as PropType<string | number | (string | number)[] | null>, default: null},
   placeholder: {type: String, default: "请选择供应商账户"},
   disabled: {type: Boolean, default: false},
-  /** 仅列启用账户，默认 true（与旧 ProviderAccountSelect 的 extraParams 一致） */
-  enabledOnly: {type: Boolean, default: true}
+  /** 仅列启用账户，默认 true */
+  enabledOnly: {type: Boolean, default: true},
+  /** 多选：modelValue 为账户编码数组，单选用法保持标量 */
+  multiple: {type: Boolean, default: false}
 });
 
 const emit = defineEmits(["update:modelValue", "change"]);
@@ -124,10 +124,20 @@ async function loadEnabled(): Promise<void> {
   }
 }
 
+function selectedCodes(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map(String).filter((code) => code !== "");
+  }
+  if (value == null || value === "") {
+    return [];
+  }
+  return [String(value)];
+}
+
 /** 已选账户 values 单查回显；enabledOnly=false 才能拿到禁用账户（byValues SQL 带禁用标记）。 */
-async function loadEcho(value: string | number): Promise<void> {
+async function loadEcho(values: string[]): Promise<void> {
   const seq = ++echoSeq;
-  const page = await listProviderAccountOptions({values: [String(value)], enabledOnly: false});
+  const page = await listProviderAccountOptions({values, enabledOnly: false});
   if (seq !== echoSeq) {
     return;
   }
@@ -137,16 +147,18 @@ async function loadEcho(value: string | number): Promise<void> {
 watch(
   () => props.modelValue,
   (value) => {
-    if (value == null || value === "") {
+    const codes = selectedCodes(value);
+    if (codes.length === 0) {
       echoItems.value = [];
       return;
     }
-    const covered = mergedItems.value.some((item) => String(item.value) === String(value));
-    if (!covered) {
-      loadEcho(value);
+    const covered = new Set(mergedItems.value.map((item) => String(item.value)));
+    const missing = codes.filter((code) => !covered.has(code));
+    if (missing.length > 0) {
+      loadEcho(missing);
     }
   },
-  {immediate: true}
+  {immediate: true, deep: true}
 );
 
 onMounted(() => {
@@ -157,8 +169,9 @@ function onUpdate(value: unknown): void {
   emit("update:modelValue", value);
 }
 
-/** change 签名与旧 ProviderAccountSelect 对齐：(account | null, value)——调用方只消费 account.meta.baseUrl。 */
+/** change 签名：(account | account[], value)——多选时 selected 为节点数组。 */
 function onChange(value: unknown, selected: unknown): void {
-  emit("change", (selected as TreeNodeOption<ProviderAccountMeta> | null) ?? null, value);
+  const fallback = props.multiple ? [] : null;
+  emit("change", (selected as TreeNodeOption<ProviderAccountMeta> | TreeNodeOption<ProviderAccountMeta>[] | null) ?? fallback, value);
 }
 </script>

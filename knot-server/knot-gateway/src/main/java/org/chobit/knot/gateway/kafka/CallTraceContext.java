@@ -196,6 +196,7 @@ public final class CallTraceContext {
                 seq,
                 target == null ? null : target.targetCode(),
                 target == null ? null : target.targetType(),
+                target == null ? null : target.providerAccountCode(),
                 target == null ? null : target.upstreamModelCode(),
                 target == null ? 0 : target.priority(),
                 target != null && target.primary(),

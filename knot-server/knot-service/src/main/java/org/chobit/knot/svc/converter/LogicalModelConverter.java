@@ -171,7 +171,6 @@ public class LogicalModelConverter {
                 entity.getId(),
                 entity.getLogicalModelCode(),
                 entity.getLogicalModelName(),
-                entity.getProviderAccountCode(),
                 entity.getProviderName(),
                 entity.getModelId(),
                 entity.getModelCode(),
@@ -186,7 +185,6 @@ public class LogicalModelConverter {
         ProviderModelMappingEntity entity = new ProviderModelMappingEntity();
         entity.setId(dto.id());
         entity.setLogicalModelCode(dto.logicalModelCode());
-        entity.setProviderAccountCode(dto.providerAccountCode());
         entity.setModelId(dto.modelId());
         entity.setProviderModelName(dto.providerModelName());
         entity.setStatus(EnabledStatusEnum.codeOf(dto.enabled()));
@@ -199,8 +197,8 @@ public class LogicalModelConverter {
             return null;
         }
         return new ProviderModelMappingItem(
-                dto.id(), dto.logicalModelCode(), dto.logicalModelName(),
-                dto.providerAccountCode(), dto.providerName(),
+                dto.id(),                 dto.logicalModelCode(), dto.logicalModelName(),
+                dto.providerName(),
                 dto.modelId(), dto.modelCode(), dto.modelName(), dto.providerModelName(),
                 dto.enabled(), dto.priority()
         );
@@ -208,8 +206,8 @@ public class LogicalModelConverter {
 
     public ProviderModelMappingDto toMappingDto(ProviderModelMappingItem item) {
         return new ProviderModelMappingDto(
-                item.id(), item.logicalModelCode(), item.logicalModelName(),
-                item.providerAccountCode(), item.providerName(),
+                item.id(),                 item.logicalModelCode(), item.logicalModelName(),
+                item.providerName(),
                 item.modelId(), item.modelCode(), item.modelName(), item.providerModelName(),
                 item.enabled(), item.priority()
         );

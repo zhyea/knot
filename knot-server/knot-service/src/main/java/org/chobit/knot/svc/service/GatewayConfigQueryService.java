@@ -3,6 +3,7 @@ package org.chobit.knot.svc.service;
 import org.chobit.knot.dal.mapper.AppMapper;
 import org.chobit.knot.dal.mapper.BillingRuleMapper;
 import org.chobit.knot.dal.mapper.LogicalModelMapper;
+import org.chobit.knot.dal.mapper.ModelAccountMapper;
 import org.chobit.knot.dal.mapper.ModelApiBindingMapper;
 import org.chobit.knot.dal.mapper.ModelMapper;
 import org.chobit.knot.dal.mapper.ModelPoolMapper;
@@ -14,6 +15,7 @@ import org.chobit.knot.dal.mapper.RoutingRuleTargetMapper;
 import org.chobit.knot.svc.converter.GatewayConfigConverter;
 import org.chobit.knot.svc.vo.gateway.AppConfigVo;
 import org.chobit.knot.svc.vo.gateway.BillingRuleConfigVo;
+import org.chobit.knot.svc.vo.gateway.ModelAccountConfigVo;
 import org.chobit.knot.svc.vo.gateway.ModelApiBindingConfigVo;
 import org.chobit.knot.svc.vo.gateway.ModelConfigVo;
 import org.chobit.knot.svc.vo.gateway.ModelPoolConfigVo;
@@ -41,6 +43,7 @@ public class GatewayConfigQueryService {
     private final RoutingRuleMapper routingRuleMapper;
     private final RoutingRuleTargetMapper routingRuleTargetMapper;
     private final ModelMapper modelMapper;
+    private final ModelAccountMapper modelAccountMapper;
     private final ModelPoolMapper modelPoolMapper;
     private final ProviderAccountMapper providerAccountMapper;
     private final ProviderCredentialMapper providerCredentialMapper;
@@ -54,6 +57,7 @@ public class GatewayConfigQueryService {
                                      RoutingRuleMapper routingRuleMapper,
                                      RoutingRuleTargetMapper routingRuleTargetMapper,
                                      ModelMapper modelMapper,
+                                     ModelAccountMapper modelAccountMapper,
                                      ModelPoolMapper modelPoolMapper,
                                      ProviderAccountMapper providerAccountMapper,
                                      ProviderCredentialMapper providerCredentialMapper,
@@ -66,6 +70,7 @@ public class GatewayConfigQueryService {
         this.routingRuleMapper = routingRuleMapper;
         this.routingRuleTargetMapper = routingRuleTargetMapper;
         this.modelMapper = modelMapper;
+        this.modelAccountMapper = modelAccountMapper;
         this.modelPoolMapper = modelPoolMapper;
         this.providerAccountMapper = providerAccountMapper;
         this.providerCredentialMapper = providerCredentialMapper;
@@ -97,6 +102,14 @@ public class GatewayConfigQueryService {
 
     public ModelConfigVo getModelByCode(String modelCode) {
         return converter.toModelVo(modelMapper.getByCode(modelCode));
+    }
+
+    public List<ModelAccountConfigVo> listModelAccountsByModelCode(String modelCode) {
+        if (modelCode == null || modelCode.isBlank()) {
+            return List.of();
+        }
+        List<ModelAccountConfigVo> list = converter.toModelAccountVoList(modelAccountMapper.listByModelCode(modelCode));
+        return list == null ? List.of() : list;
     }
 
     public ModelPoolConfigVo getModelPoolById(Long id) {

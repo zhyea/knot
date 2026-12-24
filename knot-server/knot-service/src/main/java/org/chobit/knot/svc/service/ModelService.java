@@ -5,9 +5,12 @@ import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
@@ -15,16 +18,19 @@ import org.chobit.knot.adapter.protocol.UpstreamAdapterCatalog;
 import org.chobit.knot.common.constants.enums.BillingModeEnum;
 import org.chobit.knot.common.constants.enums.EnabledStatusEnum;
 import org.chobit.knot.common.constants.enums.ModelApiProtocolEnum;
+import org.chobit.knot.common.constants.enums.ModelPoolSelectionStrategyEnum;
 import org.chobit.knot.common.constants.enums.ModelTypeEnum;
 import org.chobit.knot.common.constants.enums.TrafficResourceTypeEnum;
 import org.chobit.knot.common.util.TextSupport;
 import org.chobit.knot.svc.converter.ModelConverter;
+import org.chobit.knot.svc.dto.model.ModelAccountBindingDto;
 import org.chobit.knot.svc.dto.model.ModelApiBindingDto;
 import org.chobit.knot.svc.dto.model.ModelDto;
 import org.chobit.knot.svc.dto.provider.DiscountPolicyDto;
 import org.chobit.knot.dal.entity.BillingRuleEntity;
 import org.chobit.knot.dal.entity.DiscountPolicyEntity;
 import org.chobit.knot.dal.entity.LogicalModelEntity;
+import org.chobit.knot.dal.entity.ModelAccountEntity;
 import org.chobit.knot.dal.entity.ModelEntity;
 import org.chobit.knot.dal.entity.ProviderAccountEntity;
 import org.chobit.knot.dal.entity.ProviderModelMappingEntity;
@@ -33,6 +39,7 @@ import org.chobit.knot.common.error.ErrorCode;
 import org.chobit.knot.dal.mapper.BillingRuleMapper;
 import org.chobit.knot.dal.mapper.DiscountPolicyMapper;
 import org.chobit.knot.dal.mapper.LogicalModelMapper;
+import org.chobit.knot.dal.mapper.ModelAccountMapper;
 import org.chobit.knot.dal.mapper.ModelMapper;
 import org.chobit.knot.dal.mapper.ProviderAccountMapper;
 import org.chobit.knot.common.model.PageRequest;
@@ -66,6 +73,7 @@ public class ModelService {
     private static final Pattern BASE_PATH_PATTERN = Pattern.compile("^/[A-Za-z0-9._~\\-/]*$");
 
     private final ModelMapper modelMapper;
+    private final ModelAccountMapper modelAccountMapper;
     private final DiscountPolicyMapper discountPolicyMapper;
     private final ModelApiBindingSupport apiBindingSupport;
     private final LogicalModelMapper logicalModelMapper;
@@ -77,6 +85,7 @@ public class ModelService {
     private final UpstreamAdapterCatalog requestAdapterCatalog;
 
     public ModelService(ModelMapper modelMapper,
+                        ModelAccountMapper modelAccountMapper,
                         DiscountPolicyMapper discountPolicyMapper,
                         ModelApiBindingSupport apiBindingSupport,
                         LogicalModelMapper logicalModelMapper,
@@ -87,6 +96,7 @@ public class ModelService {
                         UsageExtractorCatalog usageExtractorCatalog,
                         UpstreamAdapterCatalog requestAdapterCatalog) {
         this.modelMapper = modelMapper;
+        this.modelAccountMapper = modelAccountMapper;
         this.discountPolicyMapper = discountPolicyMapper;
         this.apiBindingSupport = apiBindingSupport;
         this.logicalModelMapper = logicalModelMapper;
@@ -127,8 +137,12 @@ public class ModelService {
             Map<Long, TrafficPolicies> trafficMap =
                     trafficPolicySupport.loadBatch(TrafficResourceTypeEnum.MODEL.code(), ids);
             Map<Long, List<ModelApiBindingDto>> bindingMap = apiBindingSupport.mapByModelIds(ids);
+            Map<String, Long> accountCountMap = accountCountByModelCode(entities);
             List<ModelDto> dtos = entities.stream()
-                    .map(entity -> enrich(modelConverter.toDto(entity), trafficMap.get(entity.getId()), bindingMap.get(entity.getId())))
+                    .map(entity -> withAccounts(
+                            enrich(modelConverter.toDto(entity), trafficMap.get(entity.getId()), bindingMap.get(entity.getId())),
+                            null,
+                            accountCountMap.getOrDefault(entity.getModelCode(), 0L).intValue()))
                     .collect(Collectors.toList());
             return PageResult.of(dtos, pageInfo.getTotal(), pageRequest.pageNum(), pageRequest.pageSize());
         }
@@ -227,7 +241,9 @@ public class ModelService {
         entity.setModelCode(modelCode);
         entity.setUpstreamModel(request.upstreamModel().trim());
         entity.setBasePath(normalizeBasePath(request.basePath()));
+        entity.setAccountSelectionStrategy(normalizeSelectionStrategy(request.accountSelectionStrategy()));
         modelMapper.insert(entity);
+        saveAccounts(modelCode, request.accounts());
         trafficPolicySupport.save(
                 TrafficResourceTypeEnum.MODEL.code(),
                 entity.getId(),
@@ -256,7 +272,12 @@ public class ModelService {
         entity.setModelCode(modelCode);
         entity.setUpstreamModel(request.upstreamModel().trim());
         entity.setBasePath(normalizeBasePath(request.basePath()));
+        entity.setAccountSelectionStrategy(normalizeSelectionStrategy(request.accountSelectionStrategy()));
         modelMapper.update(entity);
+        if (!existing.getModelCode().equals(modelCode)) {
+            modelAccountMapper.updateModelCode(existing.getModelCode(), modelCode);
+        }
+        saveAccounts(modelCode, request.accounts());
         trafficPolicySupport.save(
                 TrafficResourceTypeEnum.MODEL.code(),
                 id,
@@ -297,7 +318,10 @@ public class ModelService {
                     existing.deleted(),
                     existing.boundCount(),
                     existing.createdAt(),
-                    existing.updatedAt()
+                    existing.updatedAt(),
+                    existing.accounts(),
+                    existing.accountSelectionStrategy(),
+                    existing.accountCount()
             );
             validateModelRequest(request);
         }
@@ -470,7 +494,10 @@ public class ModelService {
      */
     private ModelDto enrich(ModelEntity entity) {
         TrafficPolicies traffic = trafficPolicySupport.load(TrafficResourceTypeEnum.MODEL.code(), entity.getId());
-        ModelDto base = enrich(modelConverter.toDto(entity), traffic, apiBindingSupport.list(entity.getId()));
+        List<ModelAccountBindingDto> accounts = loadAccountBindings(entity.getModelCode());
+        ModelDto base = withAccounts(
+                enrich(modelConverter.toDto(entity), traffic, apiBindingSupport.list(entity.getId())),
+                accounts, accounts.size());
         return withBoundCount(base, boundCount(entity.getModelCode()));
     }
 
@@ -495,7 +522,10 @@ public class ModelService {
                 base.deleted(),
                 boundCount,
                 base.createdAt(),
-                base.updatedAt()
+                base.updatedAt(),
+                base.accounts(),
+                base.accountSelectionStrategy(),
+                base.accountCount()
         );
     }
 
@@ -548,7 +578,10 @@ public class ModelService {
                 base.deleted(),
                 base.boundCount(),
                 base.createdAt(),
-                base.updatedAt()
+                base.updatedAt(),
+                base.accounts(),
+                base.accountSelectionStrategy(),
+                base.accountCount()
         );
     }
 
@@ -572,9 +605,8 @@ public class ModelService {
      * 模型类型不由请求提供，取自绑定统一模型的 modelType。
      */
     private String validateModelRequest(ModelDto request) {
-        if (request.providerAccountCode() == null) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "请选择供应商");
-        }
+        normalizeSelectionStrategy(request.accountSelectionStrategy());
+        validateAccountBindings(request.accounts(), request.enabled());
         if (request.logicalModelCode() == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "请选择统一模型");
         }
@@ -592,8 +624,7 @@ public class ModelService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "请选择计费规则");
         }
         BillingRuleEntity billingRule = billingRuleMapper.getByCode(request.billingRuleCode());
-        ProviderAccountEntity account = providerAccountMapper.getByCode(request.providerAccountCode());
-        if (billingRule == null || account == null
+        if (billingRule == null
                 || !matchesNullableScope(billingRule.getModelFamilyCode(), logicalModel.getModelFamily())) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "计费规则与统一模型不匹配");
         }
@@ -652,11 +683,129 @@ public class ModelService {
         ProviderModelMappingEntity mapping = new ProviderModelMappingEntity();
         mapping.setLogicalModelCode(logicalModelCode);
         ModelEntity model = modelMapper.getById(modelId);
-        mapping.setProviderAccountCode(model.getProviderAccountCode());
         mapping.setModelCode(model.getModelCode());
         mapping.setProviderModelName(modelCode);
         mapping.setStatus(EnabledStatusEnum.ENABLED.code());
         mapping.setPriority(100);
         logicalModelMapper.insertMapping(mapping);
     }
+    private List<ModelAccountBindingDto> loadAccountBindings(String modelCode) {
+        List<ModelAccountEntity> rows = modelAccountMapper.listByModelCode(modelCode);
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<ModelAccountBindingDto> result = new ArrayList<>(rows.size());
+        for (ModelAccountEntity row : rows) {
+            ProviderAccountEntity account = providerAccountMapper.getByCode(row.getProviderAccountCode());
+            result.add(new ModelAccountBindingDto(
+                    row.getProviderAccountCode(),
+                    account == null ? null : account.getAccountType(),
+                    account == null ? null : account.getProviderName(),
+                    row.getWeight(),
+                    row.getPriority(),
+                    EnabledStatusEnum.isEnabled(row.getStatus())));
+        }
+        return result;
+    }
+
+    private Map<String, Long> accountCountByModelCode(List<ModelEntity> entities) {
+        List<String> codes = entities.stream().map(ModelEntity::getModelCode).distinct().toList();
+        if (codes.isEmpty()) {
+            return Map.of();
+        }
+        return modelAccountMapper.listByModelCodes(codes).stream()
+                .collect(Collectors.groupingBy(ModelAccountEntity::getModelCode, Collectors.counting()));
+    }
+
+    private static ModelDto withAccounts(ModelDto base, List<ModelAccountBindingDto> accounts, Integer accountCount) {
+        return new ModelDto(
+                base.id(), base.modelCode(), base.upstreamModel(), base.providerAccountCode(),
+                base.providerName(), base.providerCode(), base.modelType(), base.version(),
+                base.basePath(), base.remark(), base.enabled(), base.logicalModelCode(),
+                base.billingRuleCode(), base.rateLimitPolicy(), base.quotaPolicies(),
+                base.apiBindings(), base.deleted(), base.boundCount(), base.createdAt(),
+                base.updatedAt(), accounts, base.accountSelectionStrategy(), accountCount);
+    }
+
+    private void saveAccounts(String modelCode, List<ModelAccountBindingDto> accounts) {
+        List<ModelAccountBindingDto> normalized = normalizeAccountBindings(accounts);
+        modelAccountMapper.deleteByModelCode(modelCode);
+        for (ModelAccountBindingDto item : normalized) {
+            ModelAccountEntity entity = new ModelAccountEntity();
+            entity.setModelCode(modelCode);
+            entity.setProviderAccountCode(item.accountCode());
+            entity.setWeight(item.weight());
+            entity.setPriority(item.priority());
+            entity.setStatus(EnabledStatusEnum.codeOf(Boolean.TRUE.equals(item.enabled())));
+            modelAccountMapper.insert(entity);
+        }
+    }
+
+    private static List<ModelAccountBindingDto> normalizeAccountBindings(List<ModelAccountBindingDto> accounts) {
+        List<ModelAccountBindingDto> result = new ArrayList<>();
+        if (accounts == null) {
+            return result;
+        }
+        for (ModelAccountBindingDto item : accounts) {
+            if (item == null) {
+                continue;
+            }
+            result.add(new ModelAccountBindingDto(
+                    item.accountCode() == null ? null : item.accountCode().trim(),
+                    item.accountType(),
+                    item.providerName(),
+                    item.weight() == null ? 100 : item.weight(),
+                    item.priority() == null ? 100 : item.priority(),
+                    item.enabled() == null ? Boolean.TRUE : item.enabled()));
+        }
+        return result;
+    }
+
+    private void validateAccountBindings(List<ModelAccountBindingDto> rawAccounts, boolean modelEnabled) {
+        List<ModelAccountBindingDto> accounts = normalizeAccountBindings(rawAccounts);
+        if (accounts.isEmpty()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "请至少绑定一个供应商账户");
+        }
+        Set<String> seen = new HashSet<>();
+        String providerCode = null;
+        boolean anyEnabled = false;
+        for (ModelAccountBindingDto item : accounts) {
+            if (item.accountCode() == null || item.accountCode().isEmpty()) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "账户编码不能为空");
+            }
+            if (!seen.add(item.accountCode())) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "账户绑定重复：" + item.accountCode());
+            }
+            if (item.weight() < 0) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "权重不能为负数");
+            }
+            ProviderAccountEntity account = providerAccountMapper.getByCode(item.accountCode());
+            if (account == null) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "供应商账户不存在：" + item.accountCode());
+            }
+            if (providerCode == null) {
+                providerCode = account.getProviderCode();
+            } else if (!providerCode.equals(account.getProviderCode())) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "同一模型只能绑定同一供应商的账户");
+            }
+            if (Boolean.TRUE.equals(item.enabled())) {
+                anyEnabled = true;
+            }
+        }
+        if (modelEnabled && !anyEnabled) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "启用模型至少需要一个启用的账户绑定");
+        }
+    }
+
+    private static String normalizeSelectionStrategy(String strategyCode) {
+        String code = strategyCode == null || strategyCode.isBlank()
+                ? ModelPoolSelectionStrategyEnum.WEIGHTED.code()
+                : strategyCode.trim().toUpperCase();
+        ModelPoolSelectionStrategyEnum strategy = ModelPoolSelectionStrategyEnum.fromCode(code);
+        if (strategy == null || strategy == ModelPoolSelectionStrategyEnum.LEAST_LOAD) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "不支持的账户选择策略：" + strategyCode);
+        }
+        return strategy.code();
+    }
+
 }

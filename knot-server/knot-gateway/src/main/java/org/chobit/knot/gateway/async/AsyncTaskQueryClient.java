@@ -60,7 +60,11 @@ public class AsyncTaskQueryClient implements AsyncTaskQueryPort {
         if (model == null) {
             throw new IllegalStateException("async task model not found: " + context.modelCode());
         }
-        ProviderAccountConfigVo provider = dataService.getProviderAccountByCode(model.providerAccountCode());
+        String providerAccountCode = context.providerAccountCode();
+        if (providerAccountCode == null || providerAccountCode.isBlank()) {
+            throw new IllegalStateException("async task providerAccountCode missing: " + context.modelCode());
+        }
+        ProviderAccountConfigVo provider = dataService.getProviderAccountByCode(providerAccountCode);
         if (provider == null) {
             throw new IllegalStateException("async task provider not found for model: " + context.modelCode());
         }

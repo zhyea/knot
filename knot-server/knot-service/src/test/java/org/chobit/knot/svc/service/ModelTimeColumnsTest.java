@@ -7,6 +7,7 @@ import org.chobit.knot.dal.mapper.AsyncTaskProfileMapper;
 import org.chobit.knot.dal.mapper.BillingRuleMapper;
 import org.chobit.knot.dal.mapper.DiscountPolicyMapper;
 import org.chobit.knot.dal.mapper.LogicalModelMapper;
+import org.chobit.knot.dal.mapper.ModelAccountMapper;
 import org.chobit.knot.dal.mapper.ModelApiBindingMapper;
 import org.chobit.knot.dal.mapper.ModelMapper;
 import org.chobit.knot.dal.mapper.ProviderAccountMapper;
@@ -42,6 +43,7 @@ class ModelTimeColumnsTest {
     private static final LocalDateTime UPDATED_AT = LocalDateTime.of(2026, 11, 9, 18, 5, 42);
 
     private final ModelMapper modelMapper = mock(ModelMapper.class);
+    private final ModelAccountMapper modelAccountMapper = mock(ModelAccountMapper.class);
     private final DiscountPolicyMapper discountPolicyMapper = mock(DiscountPolicyMapper.class);
     private final ModelApiBindingMapper bindingMapper = mock(ModelApiBindingMapper.class);
     private final AsyncTaskProfileMapper asyncTaskProfileMapper = mock(AsyncTaskProfileMapper.class);
@@ -60,10 +62,15 @@ class ModelTimeColumnsTest {
         }
     };
 
-    private final ModelService service = new ModelService(
-            modelMapper, discountPolicyMapper, new ModelApiBindingSupport(bindingMapper, asyncTaskProfileMapper),
+    private final ModelService service = service();
+
+    private ModelService service() {
+        when(modelAccountMapper.listByModelCode(any())).thenReturn(List.of());
+        return new ModelService(
+            modelMapper, modelAccountMapper, discountPolicyMapper, new ModelApiBindingSupport(bindingMapper, asyncTaskProfileMapper),
             mock(LogicalModelMapper.class), mock(BillingRuleMapper.class), mock(ProviderAccountMapper.class),
             modelConverter, trafficPolicySupport, null, null);
+    }
 
     @Test
     void getByIdKeepsCreatedAndUpdatedTimeAcrossDtoRebuilds() {
@@ -83,7 +90,7 @@ class ModelTimeColumnsTest {
                     source.getProviderAccountCode(), null, null, null, "1.0.0", "/ep-1",
                     null, true, "logical-gpt", null, null, List.<QuotaPolicy>of(),
                     List.of(), false, null,
-                    source.getCreatedAt(), source.getUpdatedAt());
+                    source.getCreatedAt(), source.getUpdatedAt(), null, null, null);
         });
         when(bindingMapper.listByModelId(MODEL_ID)).thenReturn(List.of());
 

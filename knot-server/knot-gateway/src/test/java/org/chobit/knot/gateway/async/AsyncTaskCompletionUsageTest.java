@@ -147,7 +147,8 @@ class AsyncTaskCompletionUsageTest {
                                                                Long modelId,
                                                                ModelApiProtocolEnum protocol,
                                                                String traceparent,
-                                                               String requestId) {
+                                                               String requestId,
+                                                               String providerAccountCode) {
             return null;
         }
     }
@@ -157,13 +158,13 @@ class AsyncTaskCompletionUsageTest {
 
         private StubDataService() {
             super(new GatewayConfigQueryService(null, null, null, null, null, null,
-                    null, null, null, null, null, null), null, Runnable::run);
+                    null, null, null, null, null, null, null), null, Runnable::run);
         }
 
         @Override
         public ModelConfigVo getModelByCode(String modelCode) {
             return new ModelConfigVo(9L, null, null, null, modelCode, "upstream-a", null, null,
-                    null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null);
         }
     }
 

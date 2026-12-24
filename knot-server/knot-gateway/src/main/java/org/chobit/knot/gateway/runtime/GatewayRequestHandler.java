@@ -32,7 +32,9 @@ import org.chobit.knot.gateway.outage.OutageTracker;
 import org.chobit.knot.plugin.PluginDispatcher;
 import org.chobit.knot.gateway.retry.BackoffCalculator;
 import org.chobit.knot.gateway.retry.RetryableClassifier;
+import org.chobit.knot.gateway.routing.ModelAccountResolver;
 import org.chobit.knot.gateway.routing.RoutingResolver;
+import org.chobit.knot.svc.vo.gateway.ModelAccountConfigVo;
 import org.chobit.knot.gateway.traffic.GatewayTrafficGuard;
 import org.chobit.knot.gateway.traffic.GatewayTrafficGuard.TrafficCheckContext;
 import org.chobit.knot.gateway.traffic.TrafficDecision;
@@ -114,6 +116,7 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
     private final ModelLoadKeys modelLoadKeys;
     private final OutageTracker outageTracker;
     private final OutageKeys outageKeys;
+    private final ModelAccountResolver accountResolver;
 
     /** 流式用量记账失败计数：配额 / 成本被跳过的次数——必须可计量，不能只靠翻日志。 */
     private final AtomicLong usageRecordFailures = new AtomicLong();
@@ -156,7 +159,8 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
                                  @Value("${kafka.topic.traffic}") String trafficTopic,
                                  @Nullable GatewayMetrics metrics,
                                  @Nullable Scheduler blockingScheduler,
-                                 @Nullable AsyncTaskSupport asyncTaskSupport) {
+                                 @Nullable AsyncTaskSupport asyncTaskSupport,
+                                 ModelAccountResolver accountResolver) {
         super(pluginDispatcher, moderationWordResource, eventPublisher, trafficTopic);
         this.proxyClient = proxyService;
         this.routingResolver = routingAuthService;
@@ -166,6 +170,7 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
         this.modelLoadKeys = modelLoadKeys;
         this.outageTracker = outageTracker;
         this.outageKeys = outageKeys;
+        this.accountResolver = accountResolver;
         this.metrics = metrics;
         this.blockingScheduler = blockingScheduler;
         this.asyncTaskSupport = asyncTaskSupport;
@@ -262,6 +267,54 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
             return Mono.just(new FailoverOutcome(null, state.lastUpstreamException,
                 state.firstRejection, state.hasAllowedTarget, state.ejectedSkipped));
         }
+        RoutingRuleTargetDto candidate = candidates.get(index);
+        List<ModelAccountConfigVo> accounts = accountResolver.resolve(candidate);
+        if (accounts.isEmpty()) {
+            return attemptCandidates(context, exchange, callTrace, requestBody, ejectionPolicy, ignoreEjection,
+                trafficContext, candidates, index + 1, state);
+        }
+        final String loadKey = modelLoadKeys.model(candidate.targetCode());
+        modelLoadStore.enter(loadKey);
+        final AtomicBoolean loadReleased = new AtomicBoolean(false);
+        final Runnable releaseLoad = () -> {
+            if (loadReleased.compareAndSet(false, true)) {
+                modelLoadStore.leave(loadKey);
+            }
+        };
+        final AtomicBoolean releaseDeferred = new AtomicBoolean(false);
+        final boolean[] modelChecked = {false};
+        return attemptAccount(context, exchange, callTrace, requestBody, ejectionPolicy, ignoreEjection,
+                trafficContext, candidates, index, accounts, 0, modelChecked, state, releaseLoad, releaseDeferred)
+            .switchIfEmpty(Mono.defer(() -> {
+                releaseLoad.run();
+                return attemptCandidates(context, exchange, callTrace, requestBody, ejectionPolicy, ignoreEjection,
+                    trafficContext, candidates, index + 1, state);
+            }))
+            .doFinally(signal -> {
+                if (!releaseDeferred.get()) {
+                    releaseLoad.run();
+                }
+            });
+    }
+
+    private Mono<FailoverOutcome> attemptAccount(GatewayRequestContext context,
+                                                 GatewayExchange exchange,
+                                                 CallTraceContext callTrace,
+                                                 Map<String, Object> requestBody,
+                                                 EjectionPolicy ejectionPolicy,
+                                                 boolean ignoreEjection,
+                                                 TrafficCheckContext trafficContext,
+                                                 List<RoutingRuleTargetDto> candidates,
+                                                 int candidateIndex,
+                                                 List<ModelAccountConfigVo> accounts,
+                                                 int accountIndex,
+                                                 boolean[] modelChecked,
+                                                 ScanState state,
+                                                 Runnable releaseLoad,
+                                                 AtomicBoolean releaseDeferred) {
+        if (accountIndex >= accounts.size()) {
+            return Mono.empty();
+        }
         ResolvedRouting routing = context.routing();
         ModelApiProtocolEnum protocol = context.protocol();
         String traceparent = context.traceparent();
@@ -269,58 +322,57 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
         // 一个客户端请求对应一个我方编号，供应商侧按它检索才能看到完整重试链
         String requestId = context.requestId();
         RetryPolicy retryPolicy = routing.effectiveRetryPolicy();
-        RoutingRuleTargetDto candidate = candidates.get(index);
+        RoutingRuleTargetDto candidate = candidates.get(candidateIndex);
+        String accountCode = accounts.get(accountIndex).providerAccountCode();
+        RoutingRuleTargetDto target = candidate.withProviderAccountCode(accountCode);
         EjectionDecision decision = ignoreEjection
-            ? new EjectionDecision(outageKeys.of(routing.ruleCode(), candidate.targetCode()),
+            ? new EjectionDecision(outageKeys.of(routing.ruleCode(), target.targetCode(), target.providerAccountCode()),
             OutageState.HEALTHY, false, false, false)
-            : outageTracker.evaluate(ejectionPolicy, routing.ruleCode(), candidate.targetCode(),
-            System.currentTimeMillis());
-        CallTraceContext.AttemptDraft draft = callTrace.newAttempt(candidate, decision);
+            : outageTracker.evaluate(ejectionPolicy, routing.ruleCode(), target.targetCode(),
+            target.providerAccountCode(), System.currentTimeMillis());
+        CallTraceContext.AttemptDraft draft = callTrace.newAttempt(target, decision);
         if (decision.skip()) {
             state.ejectedSkipped++;
             if (metrics != null) {
                 metrics.ejectionSkip();
             }
-            return attemptCandidates(context, exchange, callTrace, requestBody, ejectionPolicy, ignoreEjection,
-                trafficContext, candidates, index + 1, state);
+            return attemptAccount(context, exchange, callTrace, requestBody, ejectionPolicy, ignoreEjection,
+                trafficContext, candidates, candidateIndex, accounts, accountIndex + 1, modelChecked, state,
+                releaseLoad, releaseDeferred);
         }
-        // 检查目标模型的频控和额度控制
-        TrafficDecision targetDecision = trafficGuard.checkTarget(candidate, trafficContext);
-        if (!targetDecision.allowed()) {
-            draft.rejected(targetDecision.reason() == null ? null : targetDecision.reason().name());
+        TrafficDecision quotaDecision = trafficGuard.checkProviderQuota(target, trafficContext);
+        if (!quotaDecision.allowed()) {
+            draft.rejected(quotaDecision.reason() == null ? null : quotaDecision.reason().name());
             if (state.firstRejection == null) {
-                state.firstRejection = targetDecision;
+                state.firstRejection = quotaDecision;
             }
-            return attemptCandidates(context, exchange, callTrace, requestBody, ejectionPolicy, ignoreEjection,
-                trafficContext, candidates, index + 1, state);
+            return attemptAccount(context, exchange, callTrace, requestBody, ejectionPolicy, ignoreEjection,
+                trafficContext, candidates, candidateIndex, accounts, accountIndex + 1, modelChecked, state,
+                releaseLoad, releaseDeferred);
+        }
+        if (!modelChecked[0]) {
+            modelChecked[0] = true;
+            TrafficDecision modelDecision = trafficGuard.checkModelRateLimit(target, trafficContext);
+            if (!modelDecision.allowed()) {
+                draft.rejected(modelDecision.reason() == null ? null : modelDecision.reason().name());
+                if (state.firstRejection == null) {
+                    state.firstRejection = modelDecision;
+                }
+                return Mono.empty();
+            }
         }
         state.hasAllowedTarget = true;
-
-        // 在途 +1：最空闲选模（LEAST_LOAD）的负载来源，请求结束（含流式写完）才释放
-        final String loadKey = modelLoadKeys.model(candidate.targetCode());
-        modelLoadStore.enter(loadKey);
-        // 释放必须「恰好一次」：leave 是 Redis 计数减法，多减一次等于抹掉别人的在途量，
-        // 而重试失败 / 网关自身异常 / 流式收尾三条路径都可能碰到释放点，故用 CAS 收敛。
-        final AtomicBoolean loadReleased = new AtomicBoolean(false);
-        final Runnable releaseLoad = () -> {
-            if (loadReleased.compareAndSet(false, true)) {
-                modelLoadStore.leave(loadKey);
-            }
-        };
-        // 流式成功把释放推迟到流写完（见 streamResponse 的 onComplete），置位后 doFinally 不再兜底；
-        // 只在 map 正常返回前才置位——中途抛错保持 false，仍由 doFinally 释放，不会漏。
-        final AtomicBoolean releaseDeferred = new AtomicBoolean(false);
         Supplier<ProxyResult> attempt = () -> {
             // 每次重试都重建上下文（凭据可能刷新），并把这一版挂到请求属性供流式收尾补记日志
-            UpstreamRequestContext upstreamContext = proxyClient.buildRequestContext(
+            UpstreamRequestContext upstreamContext = proxyClient.buildModelRequestContext(
                 // 客户端无需传 model：请求体 model 恒按路由目标的上游模型覆盖（kb_models.upstream_model）
-                withTargetModel(requestBody, candidate),
-                exchange.contentType(), candidate, protocol, traceparent, requestId);
+                withTargetModel(requestBody, target),
+                exchange.contentType(), target.targetId(), protocol, traceparent, requestId, accountCode);
             context.putAttribute(ATTR_UPSTREAM_CONTEXT, upstreamContext);
             return proxyClient.proxy(upstreamContext);
         };
         final long attemptStartedAt = System.nanoTime();
-        Mono<ProxyResult> retryMono = invokeWithRetry(retryPolicy, candidate, draft, attempt);
+        Mono<ProxyResult> retryMono = invokeWithRetry(retryPolicy, target, draft, attempt);
         if (metrics != null) {
             // 代理耗时含该候选内部的退避重试：观测的是「这个候选到底慢不慢」
             retryMono = retryMono
@@ -332,14 +384,14 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
                 // 限额与 TPM 事后累计：上游成功才记账，失败重试与 failover 不重复扣减。
                 // 异步提交只完成了 create，真实用量还没发生；此时记账等于把创建回执里的占位量
                 // 写进额度。终态查询成功后才按实际用量记一次（见 AsyncTaskCompletion#recordUsage）。
-                if (asyncTaskSupport == null || !asyncTaskSupport.isAsync(candidate, protocol)) {
-                    trafficGuard.record(routing, candidate, usageOf(result), trafficContext);
+                if (asyncTaskSupport == null || !asyncTaskSupport.isAsync(target, protocol)) {
+                    trafficGuard.record(routing, target, usageOf(result), trafficContext);
                 }
                 outageTracker.recordSuccess(decision, System.currentTimeMillis());
                 // 供应商侧请求 id 一并留痕：数仓 attempt 级绑定 + 联合排查检索（不透客户端）
                 draft.succeeded(result.upstreamRequestId());
                 draft.setUpstreamUrl(result.upstreamUrl());
-                if (metrics != null && index > 0) {
+                if (metrics != null && (candidateIndex > 0 || accountIndex > 0)) {
                     // 靠后的候选承接成功 = 前面排队的候选不可用，是上游健康度的重要预警信号
                     metrics.failover();
                 }
@@ -354,9 +406,9 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
                     });
                 }
                 // 响应头回写实际承接模型：流式此时尚未 commit（首行 flush 才提交头），写头依然生效
-                writeSelectedModelHeader(candidate, exchange);
+                writeSelectedModelHeader(target, exchange);
                 // 命中目标入上下文：首 token 观察者据此把慢信号归属到本候选（异常路径无首 token）
-                context.putAttribute(HIT_TARGET_ATTRIBUTE, candidate);
+                context.putAttribute(HIT_TARGET_ATTRIBUTE, target);
                 context.putAttribute(HIT_TARGET_URL_ATTRIBUTE, result.upstreamUrl());
                 context.putAttribute(HIT_TARGET_ACCOUNT_TYPE_ATTRIBUTE, hitAccountTypeOf(context));
                 context.putAttribute(TRAFFIC_CONTEXT_ATTRIBUTE, trafficContext);
@@ -388,24 +440,11 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
                 return Mono.just(new FailoverOutcome(success.result(), null, null, true, state.ejectedSkipped));
             })
             // 上游失败（Mono 已被 onErrorResume 转空）：释放在途并继续下一个候选
-            .switchIfEmpty(Mono.defer(() -> {
-                releaseLoad.run();
-                return attemptCandidates(context, exchange, callTrace, requestBody, ejectionPolicy, ignoreEjection,
-                    trafficContext, candidates, index + 1, state);
-            }))
-            // 兜底释放：候选链上任何一步抛非 GatewayUpstreamException（例如 trafficGuard.record 撞上
-            // Redis 故障、写响应头失败），都不会经过 map / flatMap 的常规释放点；这里保证在途一定归零，
-            // 否则 LEAST_LOAD 会带着只增不减的脏负载长期偏斜。releaseLoad 幂等，重复到达也无副作用。
-            .doFinally(signal -> {
-                if (!releaseDeferred.get()) {
-                    releaseLoad.run();
-                }
-            });
+            .switchIfEmpty(Mono.defer(() -> attemptAccount(context, exchange, callTrace, requestBody, ejectionPolicy,
+                ignoreEjection, trafficContext, candidates, candidateIndex, accounts, accountIndex + 1,
+                modelChecked, state, releaseLoad, releaseDeferred)));
     }
 
-    /**
-     * 单个候选成功时的瞬时结果：携带上游响应与是否把在途释放延迟到流式写完（{@code deferredToStream}）。
-     */
     private record SuccessCandidate(ProxyResult result, boolean deferredToStream) {
     }
 
@@ -761,7 +800,7 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
             if (hit == null || hit.targetCode() == null) {
                 return;
             }
-            tracker.recordSlow(policy, ruleCode, hit.targetCode(), elapsed, System.currentTimeMillis());
+            tracker.recordSlow(policy, ruleCode, hit.targetCode(), hit.providerAccountCode(), elapsed, System.currentTimeMillis());
         };
     }
 

@@ -310,13 +310,13 @@ CREATE TABLE IF NOT EXISTS kb_provider_discount_policies (
 
 CREATE TABLE IF NOT EXISTS kb_models (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  provider_account_code VARCHAR(48) NOT NULL COMMENT '所属供应商账户 code（kb_provider_accounts.code）',
   model_code VARCHAR(128) NOT NULL,
   upstream_model VARCHAR(128) NOT NULL COMMENT '上游模型标识：向上游发起请求时写入请求体 model 参数',
   version VARCHAR(64) NOT NULL,
   base_path VARCHAR(255) NOT NULL DEFAULT '' COMMENT '模型级路径前缀（如供应商 endpoint_id），空表示无前缀；不含 scheme/host/query/fragment',
   remark VARCHAR(255) DEFAULT NULL,
   billing_rule_code VARCHAR(64) DEFAULT NULL COMMENT '绑定计费规则 code（kb_billing_rules.code），非主键 id',
+  account_selection_strategy VARCHAR(32) NOT NULL DEFAULT 'WEIGHTED' COMMENT '账户选择策略（ModelPoolSelectionStrategyEnum）：WEIGHTED/PRIORITY/RANDOM；一期不含 LEAST_LOAD',
   status TINYINT NOT NULL DEFAULT 0 COMMENT '启用状态（EnabledStatusEnum）：1-启用 0-停用',
   is_deleted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-否 1-是；与 kb_model_pools / kb_logical_models 同款逻辑删除约定',
   tags_json JSON DEFAULT NULL,
@@ -324,9 +324,22 @@ CREATE TABLE IF NOT EXISTS kb_models (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uk_models_code (model_code),
-  KEY idx_models_provider_account (provider_account_code),
   KEY idx_models_billing_rule (billing_rule_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='供应商模型配置';
+
+CREATE TABLE IF NOT EXISTS kb_model_accounts (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  model_code VARCHAR(128) NOT NULL COMMENT '供应商模型业务码（kb_models.model_code）',
+  provider_account_code VARCHAR(48) NOT NULL COMMENT '供应商账户业务码（kb_provider_accounts.code）',
+  weight INT NOT NULL DEFAULT 100 COMMENT '权重（WEIGHTED 策略）',
+  priority INT NOT NULL DEFAULT 100 COMMENT '优先级（PRIORITY 策略，越大越先）',
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '启用状态（EnabledStatusEnum）：1-启用 0-停用',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_model_accounts (model_code, provider_account_code),
+  KEY idx_model_accounts_model (model_code, status, priority),
+  KEY idx_model_accounts_account (provider_account_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='供应商模型可用账户绑定';
 
 CREATE TABLE IF NOT EXISTS kb_model_pools (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -389,7 +402,6 @@ CREATE TABLE IF NOT EXISTS kb_logical_models (
 CREATE TABLE IF NOT EXISTS kb_provider_model_mappings (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   logical_model_code VARCHAR(128) NOT NULL COMMENT '统一模型 code（kb_logical_models.model_code）',
-  provider_account_code VARCHAR(48) NOT NULL COMMENT '供应商账户 code（kb_provider_accounts.code）',
   model_code VARCHAR(128) NOT NULL COMMENT '供应商模型业务码（kb_models.model_code），非主键 id',
   provider_model_name VARCHAR(128) NOT NULL,
   status TINYINT NOT NULL DEFAULT 1 COMMENT '启用状态（EnabledStatusEnum）：1-启用 0-停用',
@@ -397,9 +409,7 @@ CREATE TABLE IF NOT EXISTS kb_provider_model_mappings (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uk_provider_model_mapping_model (model_code),
-  KEY idx_logical_provider_model (logical_model_code, provider_account_code, model_code),
-  KEY idx_logical_model (logical_model_code, status),
-  KEY idx_provider_account_model (provider_account_code, model_code, status)
+  KEY idx_logical_model (logical_model_code, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='统一模型与供应商模型映射';
 
 CREATE TABLE IF NOT EXISTS kb_logical_model_compatibilities (

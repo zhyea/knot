@@ -41,16 +41,17 @@ public class GatewayOutageController {
      */
     @GetMapping
     public List<GatewayOutageItem> list(@RequestParam(required = false) String ruleCode,
-                                        @RequestParam(required = false) String modelCode) {
+                                        @RequestParam(required = false) String modelCode,
+                                        @RequestParam(required = false) String accountCode) {
         return gatewayOutageRunner.listOutages(gatewayRuntimeProperties.normalizedBaseUrl(),
-                gatewayRuntimeProperties.getAdminToken(), ruleCode, modelCode);
+                gatewayRuntimeProperties.getAdminToken(), ruleCode, modelCode, accountCode);
     }
 
     /**
-     * 手动恢复：清除「规则 × 模型」的摘除状态，目标立即重新参与候选链。
+     * 手动恢复：清除「规则 × 模型 × 账户」的摘除状态，目标立即重新参与候选链。
      */
     @OperationLog(module = "routing", operation = "UPDATE", entityType = "RoutingTarget",
-            entityName = "'路由目标摘除恢复 ' + #p0.ruleCode + '/' + #p0.modelCode",
+            entityName = "'路由目标摘除恢复 ' + #p0.ruleCode + '/' + #p0.modelCode + '/' + #p0.accountCode",
             description = "'手动恢复路由目标摘除'",
             recordOldValue = false,
             newValueSpel = "#p0")
@@ -64,7 +65,7 @@ public class GatewayOutageController {
      * 手动摘除：直接进入冷却，不依赖窗口计数。
      */
     @OperationLog(module = "routing", operation = "UPDATE", entityType = "RoutingTarget",
-            entityName = "'路由目标手动摘除 ' + #p0.ruleCode + '/' + #p0.modelCode",
+            entityName = "'路由目标手动摘除 ' + #p0.ruleCode + '/' + #p0.modelCode + '/' + #p0.accountCode",
             description = "'手动摘除路由目标'",
             recordOldValue = false,
             newValueSpel = "#p0")

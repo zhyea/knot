@@ -93,6 +93,27 @@ class ProviderServiceAccountTypeTest {
     }
 
     @Test
+    void updateRejectsProviderChangeWhenAccountBoundToModel() {
+        ProviderAccountEntity existing = new ProviderAccountEntity();
+        existing.setId(9L);
+        existing.setCode("acc-1");
+        existing.setProviderCode("openai");
+        when(accountMapper.getById(9L)).thenReturn(existing);
+        when(profileMapper.getByCode("azure")).thenReturn(new ProviderProfileEntity());
+        when(accountMapper.countModelsByAccountCode("acc-1")).thenReturn(1L);
+        ProviderAccountDto request = new ProviderAccountDto(null, "azure", null, "acc-1", "OFFICIAL",
+                "https://api.openai.com", true, null, null,
+                "api-key", null, Map.of("apiKey", "sk-test"), null, List.of(), 0L);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service().update(9L, request));
+
+        assertEquals(ErrorCode.CONFLICT.code(), ex.getCode());
+        assertTrue(ex.getMessage().contains("不可修改所属供应商"));
+        verify(accountMapper, org.mockito.Mockito.never()).update(any(ProviderAccountEntity.class));
+    }
+
+    @Test
     void createNormalizesAccountTypeBeforePersisting() {
         when(profileMapper.getByCode("openai")).thenReturn(new ProviderProfileEntity());
         when(accountMapper.countByCode("acc-1", null)).thenReturn(0L);

@@ -2,6 +2,7 @@ package org.chobit.knot.svc.converter;
 
 import org.chobit.knot.dal.entity.AppEntity;
 import org.chobit.knot.dal.entity.BillingRuleEntity;
+import org.chobit.knot.dal.entity.ModelAccountEntity;
 import org.chobit.knot.dal.entity.ModelApiBindingEntity;
 import org.chobit.knot.dal.entity.ModelEntity;
 import org.chobit.knot.dal.entity.ModelPoolEntity;
@@ -14,6 +15,7 @@ import org.chobit.knot.dal.entity.RoutingRuleTargetEntity;
 import org.chobit.knot.svc.vo.gateway.AppConfigVo;
 import org.chobit.knot.svc.vo.gateway.BillingRuleConfigVo;
 import org.chobit.knot.svc.vo.gateway.ModelApiBindingConfigVo;
+import org.chobit.knot.svc.vo.gateway.ModelAccountConfigVo;
 import org.chobit.knot.svc.vo.gateway.ModelConfigVo;
 import org.chobit.knot.svc.vo.gateway.ModelPoolConfigVo;
 import org.chobit.knot.svc.vo.gateway.ModelPoolItemConfigVo;
@@ -88,6 +90,7 @@ class GatewayConfigConverterTest {
                 new Pair(RoutingRuleTargetEntity.class, RoutingRuleTargetConfigVo.class,
                         e -> CONVERTER.toTargetVo((RoutingRuleTargetEntity) e)),
                 new Pair(ModelEntity.class, ModelConfigVo.class, e -> CONVERTER.toModelVo((ModelEntity) e)),
+                new Pair(ModelAccountEntity.class, ModelAccountConfigVo.class, e -> CONVERTER.toModelAccountVo((ModelAccountEntity) e)),
                 new Pair(ModelPoolEntity.class, ModelPoolConfigVo.class, e -> CONVERTER.toModelPoolVo((ModelPoolEntity) e)),
                 new Pair(ModelPoolItemEntity.class, ModelPoolItemConfigVo.class,
                         e -> CONVERTER.toModelPoolItemVo((ModelPoolItemEntity) e)),

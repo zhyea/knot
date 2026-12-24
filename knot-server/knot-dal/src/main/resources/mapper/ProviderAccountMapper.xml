@@ -51,9 +51,9 @@
         </if>
     </select>
 
-    <!-- 改码守卫：kb_models 逻辑删除可恢复，被删行仍持有账户编码引用，故不按 is_deleted 过滤 -->
+    <!-- 改码 / 改供应商守卫：模型账户绑定以 kb_model_accounts 为准，含已逻辑删除模型仍保留的绑定行 -->
     <select id="countModelsByAccountCode" resultType="java.lang.Long">
-        select count(1) from kb_models where provider_account_code = #{accountCode}
+        select count(1) from kb_model_accounts where provider_account_code = #{accountCode}
     </select>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">

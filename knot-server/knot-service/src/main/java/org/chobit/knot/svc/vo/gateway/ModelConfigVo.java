@@ -20,6 +20,7 @@ public record ModelConfigVo(
         String basePath,
         String remark,
         String billingRuleCode,
+        String accountSelectionStrategy,
         Integer status,
         Integer isDeleted,
         LocalDateTime createdAt,

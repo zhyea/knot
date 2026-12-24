@@ -6,7 +6,7 @@
         b.id, b.model_code, b.protocol, b.api_path, b.request_adapter, b.usage_extractor, b.stream_usage_extractor,
         b.async_profile_code, b.status, b.remark,
         m.id AS model_id,
-        m.provider_account_code
+        (select ma2.provider_account_code from kb_model_accounts ma2 where ma2.model_code = m.model_code order by ma2.priority desc, ma2.id asc limit 1) as provider_account_code
     </sql>
 
     <select id="getById" resultType="org.chobit.knot.dal.entity.ModelApiBindingEntity">

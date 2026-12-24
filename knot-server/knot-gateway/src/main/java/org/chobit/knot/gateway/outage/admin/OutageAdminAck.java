@@ -13,6 +13,7 @@ package org.chobit.knot.gateway.outage.admin;
 public record OutageAdminAck(
         String ruleCode,
         String modelCode,
+        String accountCode,
         String action,
         boolean ejected,
         long ejectedUntil,
@@ -25,15 +26,15 @@ public record OutageAdminAck(
     /**
      * 手动摘除生效后的回执。
      */
-    public static OutageAdminAck ejected(String ruleCode, String modelCode, long ejectedUntil) {
-        return new OutageAdminAck(ruleCode, modelCode, ACTION_EJECT, true, ejectedUntil,
+    public static OutageAdminAck ejected(String ruleCode, String modelCode, String accountCode, long ejectedUntil) {
+        return new OutageAdminAck(ruleCode, modelCode, accountCode, ACTION_EJECT, true, ejectedUntil,
                 org.chobit.knot.gateway.outage.OutageState.REASON_MANUAL);
     }
 
     /**
      * 手动恢复生效后的回执。
      */
-    public static OutageAdminAck released(String ruleCode, String modelCode) {
-        return new OutageAdminAck(ruleCode, modelCode, ACTION_RELEASE, false, 0L, "");
+    public static OutageAdminAck released(String ruleCode, String modelCode, String accountCode) {
+        return new OutageAdminAck(ruleCode, modelCode, accountCode, ACTION_RELEASE, false, 0L, "");
     }
 }

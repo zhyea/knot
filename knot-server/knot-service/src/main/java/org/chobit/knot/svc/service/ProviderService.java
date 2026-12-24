@@ -230,10 +230,15 @@ public class ProviderService {
         }
         String accountType = validateAccountType(request.accountType());
         assertProviderProfileCodeExists(request.providerCode());
+        // 已绑定模型的账户不可改所属供应商：同一模型绑定的账户须同属一个供应商
+        if (!CodeBindingSupport.isSameCode(existing.getProviderCode(), request.providerCode())
+                && CodeBindingSupport.isBound(providerAccountMapper.countModelsByAccountCode(existing.getCode()))) {
+            throw new BusinessException(ErrorCode.CONFLICT, "供应商账户已被模型绑定，不可修改所属供应商");
+        }
         ProviderCredentialTypeEnum credentialType = validateCredential(request);
         String authApplier = validateAuthApplier(request.authApplier(), credentialType);
         validateBaseUrl(request, authApplier);
-        // 账户编码被供应商模型按 provider_account_code 引用后不可改：改了会让存量模型掉绑账户
+        // 账户编码被模型账户绑定引用后不可改：改了会让存量绑定悬空
         CodeBindingSupport.requireCodeChangeAllowed(
                 existing.getCode(), request.code(), boundCount(existing.getCode()), "供应商账户编码");
         String code = resolveCodeForSave(request.code(), existing.getCode());
@@ -275,7 +280,7 @@ public class ProviderService {
     }
 
     /**
-     * 供应商账户编码的绑定处数，两类引用方：账户下挂载的供应商模型（kb_models.provider_account_code，不按 is_deleted 过滤）；
+     * 供应商账户编码的绑定处数，两类引用方：账户下挂载的模型账户绑定（kb_model_accounts.provider_account_code）；
      * 频控 / 额度绑定行（resource_type='PROVIDER' 指向账户 code，不是供应商主表）。
      */
     private Long boundCount(String accountCode) {

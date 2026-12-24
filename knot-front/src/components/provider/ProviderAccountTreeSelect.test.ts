@@ -24,7 +24,8 @@ vi.mock("@/composables/useEnumOptions", () => {
 
 const TreeSelectStub = defineComponent({
   name: "TreeSelect",
-  props: {options: {type: Array, default: () => []}},
+  props: {options: {type: Array, default: () => []}, modelValue: {default: null}, multiple: {type: Boolean, default: false}},
+  emits: ["update:modelValue", "change"],
   template: "<div class='tree-select-stub'/>"
 });
 
@@ -63,5 +64,32 @@ describe("供应商账户树选择器 · 选项展示类型标签", () => {
       "openai-legacy",
       "openai-future"
     ]);
+  });
+
+  it("多选：multiple 透传，数组已选按 values 回显，change 透传节点数组", async () => {
+    const {listProviderAccountOptions} = await import("@/api/options");
+    vi.mocked(listProviderAccountOptions).mockResolvedValue({
+      list: [
+        {value: "acct-1", label: "acct-1", meta: {providerCode: "openai", providerName: "OpenAI", baseUrl: "https://api.openai.com", accountType: "OFFICIAL"}},
+        {value: "acct-2", label: "acct-2", meta: {providerCode: "openai", providerName: "OpenAI", baseUrl: "https://api.openai.com", accountType: "POOL"}}
+      ],
+      total: 2
+    } as never);
+
+    const wrapper = mount(ProviderAccountTreeSelect, {
+      props: {modelValue: ["acct-1", "acct-2"], multiple: true},
+      global: {stubs: {TreeSelect: TreeSelectStub}}
+    });
+    mounted.push(wrapper);
+    await flushPromises();
+
+    const tree = wrapper.findComponent(TreeSelectStub);
+    expect(tree.props("multiple")).toBe(true);
+    expect(listProviderAccountOptions).toHaveBeenCalledWith({values: ["acct-1", "acct-2"], enabledOnly: false});
+
+    const nodes = [{value: "acct-1", label: "acct-1", meta: {providerCode: "openai"}}];
+    await tree.vm.$emit("change", ["acct-1"], nodes);
+    await flushPromises();
+    expect(wrapper.emitted("change")?.at(-1)?.[0]).toEqual(nodes);
   });
 });

@@ -150,11 +150,11 @@ describe("异步任务档案抽屉 · 轮询参数", () => {
     const labels = ["首次间隔(ms)", "退避基数(ms)", "退避上限(ms)", "轮询次数上限", "任务超时(分钟)", "产物有效期(天)"];
     for (const label of labels) {
       // 图标必须在 label 内、且被 EP 认成 tooltip 的 trigger：只数图标会漏掉「图标在、气泡没接上」
-      const icon = formItemOf(wrapper, label).find(".profile-form__label-icon");
+      const icon = formItemOf(wrapper, label).find(".profile-form__field-tip");
       expect(icon.exists()).toBe(true);
       expect(icon.classes()).toContain("el-tooltip__trigger");
     }
-    expect(wrapper.findAll(".profile-form__label-icon")).toHaveLength(labels.length);
+    expect(wrapper.findAll(".profile-form__field-tip")).toHaveLength(labels.length);
 
     const tips = (wrapper.vm as unknown as SetupState).$.setupState.pollTips;
     expect(Object.keys(tips)).toHaveLength(labels.length);

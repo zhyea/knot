@@ -52,6 +52,18 @@ class GatewayConfigCacheServiceInvalidateTest {
     }
 
     @Test
+    void invalidateClearsModelAccountsCache() throws Exception {
+        GatewayConfigCacheService service = newService();
+        service.listModelAccountsByModelCode("gpt-4o");
+        assertEquals(1, size(service, "modelAccountsByModelCodeCache"));
+
+        service.invalidate(EnumSet.of(ConfigCacheDomain.MODEL));
+
+        assertEquals(0, size(service, "modelAccountsByModelCodeCache"),
+                "号池账户绑定表属 MODEL 域，失效时缓存必须清空");
+    }
+
+    @Test
     void moderationWordDomainIsSkippedInsteadOfThrowing() throws Exception {
         GatewayConfigCacheService service = newService();
         service.getModelById(1L);
@@ -116,7 +128,7 @@ class GatewayConfigCacheServiceInvalidateTest {
     private static final class EmptyQuery extends GatewayConfigQueryService {
 
         private EmptyQuery() {
-            super(null, null, null, null, null, null, null, null, null, null, null, null);
+            super(null, null, null, null, null, null, null, null, null, null, null, null, null);
         }
 
         /** 本测试只看缓存的条目数与失效范围，取不到数据即可；不覆写就会落到真 Mapper 上 NPE。 */
@@ -132,6 +144,11 @@ class GatewayConfigCacheServiceInvalidateTest {
 
         @Override
         public java.util.List<String> listCompatibleLogicalModelCodes(String logicalModelCode) {
+            return java.util.List.of();
+        }
+
+        @Override
+        public java.util.List<org.chobit.knot.svc.vo.gateway.ModelAccountConfigVo> listModelAccountsByModelCode(String modelCode) {
             return java.util.List.of();
         }
     }

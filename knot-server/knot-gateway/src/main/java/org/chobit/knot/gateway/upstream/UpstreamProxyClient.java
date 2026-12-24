@@ -12,7 +12,6 @@ import org.chobit.knot.adapter.upstream.UpstreamRequestContext;
 import org.chobit.knot.common.constants.enums.EnabledStatusEnum;
 import org.chobit.knot.common.constants.enums.ModelApiProtocolEnum;
 import org.chobit.knot.common.constants.enums.ProxyErrorCodeEnum;
-import org.chobit.knot.svc.dto.routing.RoutingRuleTargetDto;
 import org.chobit.knot.svc.vo.gateway.ModelApiBindingConfigVo;
 import org.chobit.knot.svc.vo.gateway.ModelConfigVo;
 import org.chobit.knot.svc.vo.gateway.ProviderAccountConfigVo;
@@ -54,46 +53,15 @@ public class UpstreamProxyClient {
     private final UpstreamAuthApplierCatalog authApplierCatalog;
 
 
-    /**
-     * @param requestId 网关自生成的请求标识（{@code GatewayRequestContext#requestId()}）：
-     *                  以 {@code X-Request-Id} 头发给上游，供供应商侧检索。
-     *                  不是 {@code upstream_request_id}（那个是上游回给我们的）
-     */
-    public ProxyResult proxy(Map<String, Object> requestBody,
-                             MediaType contentType,
-                             RoutingRuleTargetDto target,
-                             ModelApiProtocolEnum protocol,
-                             String traceparent,
-                             String requestId) {
-
-        UpstreamRequestContext context =
-                buildRequestContext(requestBody, contentType, target, protocol, traceparent, requestId);
-        return proxy(context);
-    }
-
-    /**
-     * Proxies the request directly against the specified provider model.
-     */
-    public ProxyResult proxyModel(Map<String, Object> requestBody,
-                                  MediaType contentType,
-                                  Long modelId,
-                                  ModelApiProtocolEnum protocol,
-                                  String traceparent,
-                                  String requestId) {
-        return proxy(buildModelRequestContext(requestBody, contentType, modelId, protocol, traceparent, requestId));
-    }
-
-    /**
-     * Builds upstream request context for direct model debugging.
-     */
     public UpstreamRequestContext buildModelRequestContext(Map<String, Object> requestBody,
                                                            MediaType contentType,
                                                            Long modelId,
                                                            ModelApiProtocolEnum protocol,
                                                            String traceparent,
-                                                           String requestId) {
+                                                           String requestId,
+                                                           String providerAccountCode) {
         ModelConfigVo model = resolveModel(modelId);
-        ProviderAccountConfigVo provider = resolveProvider(model, model.modelCode());
+        ProviderAccountConfigVo provider = resolveProvider(providerAccountCode, model.modelCode());
         ModelApiProtocolEnum resolvedProtocol = resolveProtocol(protocol);
         ModelApiBindingConfigVo binding = resolveBinding(model.id(), resolvedProtocol);
         ProviderCredentialConfigVo credential = dataService.getActiveCredentialByProviderId(provider.id());
@@ -138,34 +106,6 @@ public class UpstreamProxyClient {
         }
     }
 
-    public UpstreamRequestContext buildRequestContext(Map<String, Object> requestBody,
-                                                       MediaType contentType,
-                                                       RoutingRuleTargetDto target,
-                                                       ModelApiProtocolEnum protocol,
-                                                       String traceparent,
-                                                       String requestId) {
-        ModelConfigVo model = resolveModel(target);
-        ProviderAccountConfigVo provider = resolveProvider(model, target == null ? null : target.targetCode());
-        ModelApiProtocolEnum resolvedProtocol = resolveProtocol(protocol);
-        ModelApiBindingConfigVo binding = resolveBinding(model.id(), resolvedProtocol);
-        ProviderCredentialConfigVo credential = dataService.getActiveCredentialByProviderId(provider.id());
-        return new UpstreamRequestContext(
-                resolvedProtocol,
-                requestBody,
-                contentType,
-                new ModelRef(model.id(), model.modelCode(), model.upstreamModel(),
-                        model.basePath(), model.billingRuleCode(), model.modelFamilyCode()),
-                new ProviderAccountRef(provider.id(), provider.code(), provider.baseUrl(),
-                        provider.providerCode(), provider.accountType()),
-                providerCredentialSupport.toAuthConfig(credential == null ? null : credential.encryptedConfig()),
-                bindingRef(binding),
-                traceparent,
-                GatewayTraceContext.traceIdOf(traceparent),
-                credential == null ? null : credential.authApplier(),
-                requestId
-        );
-    }
-
     /**
      * 绑定投影：模型未绑该协议时实体为 null（{@code resolveBinding} 取不到即回落协议默认路径），
      * 投影保持 null，由 {@link UpstreamRequestContext#requestAdapter()} 等消费方判空。
@@ -174,10 +114,6 @@ public class UpstreamProxyClient {
         return binding == null ? null : new ModelApiBindingRef(
                 binding.apiPath(), binding.requestAdapter(), binding.protocol(),
                 binding.usageExtractor(), binding.streamUsageExtractor());
-    }
-
-    private ModelConfigVo resolveModel(RoutingRuleTargetDto target) {
-        return resolveModel(target == null ? null : target.targetId(), target == null ? null : target.targetCode());
     }
 
     private ModelConfigVo resolveModel(Long modelId) {
@@ -192,8 +128,8 @@ public class UpstreamProxyClient {
         return model;
     }
 
-    private ProviderAccountConfigVo resolveProvider(ModelConfigVo model, String modelCode) {
-        ProviderAccountConfigVo provider = dataService.getProviderAccountByCode(model.providerAccountCode());
+    private ProviderAccountConfigVo resolveProvider(String accountCode, String modelCode) {
+        ProviderAccountConfigVo provider = dataService.getProviderAccountByCode(accountCode);
         if (provider == null) {
             throw new GatewayUpstreamException("provider not found for model: " + modelCode, ProxyErrorCodeEnum.PROVIDER_NOT_FOUND.code());
         }

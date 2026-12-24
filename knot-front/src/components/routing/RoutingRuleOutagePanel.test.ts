@@ -33,6 +33,7 @@ function outageRow(overrides: Dict = {}): Dict {
   return {
     ruleCode: RULE_CODE,
     modelCode: "m-1",
+    accountCode: "acct-1",
     failures: 3,
     slows: 1,
     windowEndAt: Date.now(),
@@ -61,7 +62,7 @@ function rowsOf(wrapper: VueWrapper) {
 }
 
 function cooldownOf(wrapper: VueWrapper, index: number): string {
-  return rowsOf(wrapper)[index].findAll("td")[4].text();
+  return rowsOf(wrapper)[index].findAll("td")[5].text();
 }
 
 function warned(): string[] {
@@ -104,6 +105,7 @@ describe("RoutingRuleOutagePanel 摘除管理面", () => {
     expect(listGatewayOutages).toHaveBeenCalledWith({ruleCode: RULE_CODE});
     expect(rowsOf(wrapper)).toHaveLength(1);
     expect(rowsOf(wrapper)[0].text()).toContain("m-1");
+    expect(rowsOf(wrapper)[0].text()).toContain("acct-1");
   });
 
   it("ruleCode 为空时 refresh 不发请求（新建态复用时不会误打接口）", async () => {
@@ -169,9 +171,9 @@ describe("RoutingRuleOutagePanel 摘除管理面", () => {
 
   // ==================== 恢复 ====================
 
-  it("恢复：按 ruleCode + modelCode 调接口，提示后重新拉取", async () => {
+  it("恢复：按 ruleCode + modelCode + accountCode 调接口，提示后重新拉取", async () => {
     vi.mocked(listGatewayOutages).mockResolvedValue([
-      outageRow({modelCode: "m-1", ejectedUntil: Date.now() + 60_000, probeUntil: Date.now() + 60_000})
+      outageRow({modelCode: "m-1", accountCode: "acct-1", ejectedUntil: Date.now() + 60_000, probeUntil: Date.now() + 60_000})
     ] as never);
     const wrapper = mountPanel();
     await open(wrapper);
@@ -179,8 +181,8 @@ describe("RoutingRuleOutagePanel 摘除管理面", () => {
     await wrapper.find(".outage-table .el-button").trigger("click");
     await flushPromises();
 
-    expect(releaseGatewayOutage).toHaveBeenCalledWith({ruleCode: RULE_CODE, modelCode: "m-1"});
-    expect(successOf()).toBe("已恢复 m-1");
+    expect(releaseGatewayOutage).toHaveBeenCalledWith({ruleCode: RULE_CODE, modelCode: "m-1", accountCode: "acct-1"});
+    expect(successOf()).toBe("已恢复 m-1 / acct-1");
     expect(listGatewayOutages).toHaveBeenCalledTimes(2);
   });
 
@@ -212,6 +214,20 @@ describe("RoutingRuleOutagePanel 摘除管理面", () => {
     expect(ejectGatewayOutage).not.toHaveBeenCalled();
   });
 
+  it("手动摘除：账户 code 为空时提示，不调接口", async () => {
+    const wrapper = mountPanel();
+    await open(wrapper);
+
+    const vm = wrapper.vm as unknown as { ejectForm: Dict };
+    vm.ejectForm.modelCode = "m-2";
+    await flushPromises();
+    await wrapper.findAll(".outage-eject-form .el-button")[0].trigger("click");
+    await flushPromises();
+
+    expect(warned()).toContain("请选择或输入账户 code");
+    expect(ejectGatewayOutage).not.toHaveBeenCalled();
+  });
+
   it("手动摘除成功：带默认冷却 60 秒、空原因传 undefined，随后清空输入并重拉", async () => {
     const wrapper = mountPanel();
     await open(wrapper);
@@ -219,6 +235,7 @@ describe("RoutingRuleOutagePanel 摘除管理面", () => {
     // 直接把值写到 select 的 v-model（jsdom 里 el-select 的交互路径不稳定）
     const vm = wrapper.vm as unknown as { ejectForm: Dict };
     vm.ejectForm.modelCode = "m-2";
+    vm.ejectForm.accountCode = "acct-2";
     await flushPromises();
 
     await wrapper.findAll(".outage-eject-form .el-button")[0].trigger("click");
@@ -227,11 +244,13 @@ describe("RoutingRuleOutagePanel 摘除管理面", () => {
     expect(ejectGatewayOutage).toHaveBeenCalledWith({
       ruleCode: RULE_CODE,
       modelCode: "m-2",
+      accountCode: "acct-2",
       cooldownSec: 60,
       reason: undefined
     });
-    expect(successOf()).toBe("已手动摘除 m-2");
+    expect(successOf()).toBe("已手动摘除 m-2 / acct-2");
     expect(vm.ejectForm.modelCode).toBe("");
+    expect(vm.ejectForm.accountCode).toBe("");
     expect(listGatewayOutages).toHaveBeenCalledTimes(2);
   });
 
@@ -242,6 +261,7 @@ describe("RoutingRuleOutagePanel 摘除管理面", () => {
 
     const vm = wrapper.vm as unknown as { ejectForm: Dict };
     vm.ejectForm.modelCode = "m-2";
+    vm.ejectForm.accountCode = "acct-2";
     vm.ejectForm.reason = "人工维护";
     await flushPromises();
 
@@ -250,6 +270,7 @@ describe("RoutingRuleOutagePanel 摘除管理面", () => {
 
     // 失败清空等于让用户重填一遍，必须保留
     expect(vm.ejectForm.modelCode).toBe("m-2");
+    expect(vm.ejectForm.accountCode).toBe("acct-2");
     expect(vm.ejectForm.reason).toBe("人工维护");
     expect(listGatewayOutages).toHaveBeenCalledTimes(1);
   });

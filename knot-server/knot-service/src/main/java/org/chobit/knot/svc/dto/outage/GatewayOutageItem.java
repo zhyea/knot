@@ -17,6 +17,7 @@ package org.chobit.knot.svc.dto.outage;
 public record GatewayOutageItem(
         String ruleCode,
         String modelCode,
+        String accountCode,
         int failures,
         int slows,
         long windowEndAt,

@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.annotation.JsonNaming;
 public record AttemptMsgDto(int seq,
                             String targetCode,
                             String targetType,
+                            String providerAccountCode,
                             String upstreamModelCode,
                             int priority,
                             boolean primary,

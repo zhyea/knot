@@ -56,10 +56,12 @@ public class GatewayOutageRunner {
     public List<GatewayOutageItem> listOutages(String gatewayBaseUrl,
                                                String adminToken,
                                                String ruleCode,
-                                               String modelCode) {
+                                               String modelCode,
+                                               String accountCode) {
         String uri = UriComponentsBuilder.fromUriString(gatewayBaseUrl + "/_admin/outages")
             .queryParamIfPresent("ruleCode", Optional.ofNullable(TextSupport.blankToNull(ruleCode)))
             .queryParamIfPresent("modelCode", Optional.ofNullable(TextSupport.blankToNull(modelCode)))
+            .queryParamIfPresent("accountCode", Optional.ofNullable(TextSupport.blankToNull(accountCode)))
             .build()
             .toUriString();
         RestClient.RequestHeadersSpec<?> base = restClient.get().uri(uri);
@@ -71,7 +73,7 @@ public class GatewayOutageRunner {
     }
 
     /**
-     * 手动恢复：清除「规则 × 模型」的摘除状态，目标立即重新参与候选链。
+     * 手动恢复：清除「规则 × 模型 × 账户」的摘除状态，目标立即重新参与候选链。
      */
     public GatewayOutageAck release(String gatewayBaseUrl,
                                     String adminToken,

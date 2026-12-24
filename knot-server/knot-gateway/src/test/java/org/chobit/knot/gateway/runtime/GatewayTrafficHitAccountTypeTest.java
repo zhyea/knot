@@ -70,7 +70,7 @@ class GatewayTrafficHitAccountTypeTest {
                         new TrafficCounterKeys("test", ZoneId.of("Asia/Shanghai"))),
                 null, null, new CaffeineModelLoadStore(100L, 60L), new ModelLoadKeys("test"), null,
                 new OutageTracker(null, new OutageKeys("test")), new OutageKeys("test"),
-                null, "traffic-topic", null, Schedulers.immediate(), null);
+                null, "traffic-topic", null, Schedulers.immediate(), null, RuntimeTestAccounts.single());
     }
 
     private static GatewayRequestContext context() {
@@ -118,11 +118,12 @@ class GatewayTrafficHitAccountTypeTest {
         }
 
         @Override
-        public UpstreamRequestContext buildRequestContext(Map<String, Object> requestBody,
-                                                         MediaType contentType,
-                                                         RoutingRuleTargetDto target,
-                                                         ModelApiProtocolEnum protocol,
-                                                         String traceparent, String requestId) {
+        public UpstreamRequestContext buildModelRequestContext(Map<String, Object> requestBody,
+                                                               MediaType contentType,
+                                                               Long modelId,
+                                                               ModelApiProtocolEnum protocol,
+                                                               String traceparent, String requestId,
+                                                               String providerAccountCode) {
             return new UpstreamRequestContext(protocol, requestBody, contentType, null,
                     new ProviderAccountRef(1L, "acc-1", "https://openai.example", "OPENAI", accountType),
                     Map.of(), null, traceparent, "trace-1", null, requestId);

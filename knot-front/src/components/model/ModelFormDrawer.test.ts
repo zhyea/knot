@@ -59,13 +59,14 @@ vi.mock("@/api/asyncTaskProfiles", () => ({listAsyncTaskProfileOptions: vi.fn()}
 
 vi.mock("@/api/options", () => ({
   listBillingRuleOptions: vi.fn(),
-  listLogicalModelOptions: vi.fn()
+  listLogicalModelOptions: vi.fn(),
+  listProviderAccountOptions: vi.fn()
 }));
 
 import {checkModelCode, createModel, getModel, listRequestAdapters, listUsageExtractors, updateModel} from "@/api/models";
 import {listBillingRules} from "@/api/billing";
 import {listAsyncTaskProfileOptions} from "@/api/asyncTaskProfiles";
-import {listBillingRuleOptions, listLogicalModelOptions} from "@/api/options";
+import {listBillingRuleOptions, listLogicalModelOptions, listProviderAccountOptions} from "@/api/options";
 
 const MODEL_ID = 7;
 const LOGICAL_CODE = "lm-gpt";
@@ -120,8 +121,8 @@ const ASYNC_PROFILES = [
 
 const EnumControlStub = {
   name: "EnumControl",
-  props: ["modelValue"],
-  template: "<i class='enum-stub'>{{ modelValue }}</i>"
+  props: ["modelValue", "enumName", "includeCodes"],
+  template: "<i class='enum-stub' :data-enum='enumName'>{{ modelValue }}</i>"
 };
 const RemoteSelectStub = {
   name: "RemoteEntitySelect",
@@ -139,6 +140,13 @@ const TrafficStub = {
   props: ["rateLimit", "mode", "title", "description"],
   template: "<i class='traffic-stub'/>"
 };
+/** 输入数字替身：不实现 min 钳制，便于验证提交前的负数兜底校验 */
+const InputNumberStub = {
+  name: "ElInputNumber",
+  props: ["modelValue", "min", "max", "step", "disabled", "size", "controlsPosition"],
+  emits: ["update:modelValue"],
+  template: "<i class='input-number-stub'/>"
+};
 
 function editModel(overrides: Record<string, unknown> = {}) {
   return {
@@ -147,7 +155,10 @@ function editModel(overrides: Record<string, unknown> = {}) {
     upstreamModel: "gpt-4o",
     basePath: "/ep-1",
     remark: "备注",
-    providerAccountCode: "acct-1",
+    accounts: [
+      {accountCode: "acct-1", accountType: "OFFICIAL", providerName: "OpenAI", weight: 100, priority: 100, enabled: true}
+    ],
+    accountSelectionStrategy: "WEIGHTED",
     logicalModelCode: LOGICAL_CODE,
     billingRuleCode: BILLING_CODE,
     version: "1.0.0",
@@ -189,7 +200,8 @@ async function openDrawer(
         EnumControl: EnumControlStub,
         RemoteEntitySelect: RemoteSelectStub,
         ProviderAccountTreeSelect: AccountTreeStub,
-        TrafficPolicySection: TrafficStub
+        TrafficPolicySection: TrafficStub,
+        ElInputNumber: InputNumberStub
       }
     }
   });
@@ -198,9 +210,28 @@ async function openDrawer(
   return wrapper;
 }
 
+/** 协议下拉（排除账户选择策略那个同组件枚举）：只取 ModelApiProtocolEnum 的实例 */
+function protocolControls(wrapper: VueWrapper) {
+  return wrapper.findAllComponents(EnumControlStub)
+    .filter((control) => control.props("enumName") === "ModelApiProtocolEnum");
+}
+
 /** 读回每个 API 绑定当前的协议值（按渲染顺序） */
 function protocolsOf(wrapper: VueWrapper): string[] {
-  return wrapper.findAll(".enum-stub").map((node) => node.text());
+  return protocolControls(wrapper).map((control) => control.text());
+}
+
+const ACCOUNT_NODE = {
+  value: "acct-1",
+  label: "acct-1（官方直连）",
+  meta: {providerCode: "prov-1", providerName: "OpenAI", accountType: "OFFICIAL", baseUrl: "https://api.openai.com/v1"}
+};
+
+/** 选账户 → 触发 ModelAccountBindPanel 的 change（多选节点数组） */
+async function selectAccounts(wrapper: VueWrapper, nodes: Array<Record<string, unknown>>): Promise<void> {
+  const tree = wrapper.findComponent(AccountTreeStub);
+  tree.vm.$emit("change", nodes, nodes.map((node) => node.value));
+  await flushPromises();
 }
 
 function saveButton(wrapper: VueWrapper) {
@@ -223,6 +254,10 @@ describe("ModelFormDrawer 供应商模型表单", () => {
     h.loadModelTypes = vi.fn().mockResolvedValue(undefined);
 
     vi.mocked(listLogicalModelOptions).mockResolvedValue({list: [LOGICAL_OPTION]} as never);
+    vi.mocked(listProviderAccountOptions).mockResolvedValue({
+      list: [{value: "acct-1", label: "OpenAI / acct-1", meta: ACCOUNT_NODE.meta}],
+      total: 1
+    } as never);
     vi.mocked(listBillingRuleOptions).mockResolvedValue({list: [{code: BILLING_CODE, label: "Token 计费"}]} as never);
     vi.mocked(listBillingRules).mockResolvedValue({
       list: [{code: BILLING_CODE, billingMode: "TOKEN", pricingPlan: "FIXED", providerName: "OpenAI"}]
@@ -390,7 +425,7 @@ describe("ModelFormDrawer 供应商模型表单", () => {
       })
     });
     // 打开时已被收敛成合法协议，这里手工改回非法值模拟「映射表就绪前先选了别的」
-    const enumControl = wrapper.findComponent(EnumControlStub);
+    const enumControl = protocolControls(wrapper)[0];
     await enumControl.vm.$emit("update:modelValue", "EMBEDDINGS");
     await flushPromises();
 
@@ -412,7 +447,7 @@ describe("ModelFormDrawer 供应商模型表单", () => {
       })
     });
     // 把第二条改成与第一条相同
-    const second = wrapper.findAllComponents(EnumControlStub)[1];
+    const second = protocolControls(wrapper)[1];
     await second.vm.$emit("update:modelValue", "CHAT_COMPLETIONS");
     await flushPromises();
 
@@ -515,8 +550,7 @@ describe("ModelFormDrawer 供应商模型表单", () => {
     // 统一模型 / 账户 → 触发联动清空计费规则，故计费规则最后再推
     const remoteSelects = wrapper.findAllComponents(RemoteSelectStub);
     await remoteSelects[0].vm.$emit("update:modelValue", LOGICAL_CODE);
-    await wrapper.findComponent(AccountTreeStub).vm.$emit("update:modelValue", "acct-1");
-    await flushPromises();
+    await selectAccounts(wrapper, [ACCOUNT_NODE]);
     await remoteSelects[remoteSelects.length - 1].vm.$emit("update:modelValue", BILLING_CODE);
     await flushPromises();
 
@@ -526,7 +560,91 @@ describe("ModelFormDrawer 供应商模型表单", () => {
     expect(checkModelCode).toHaveBeenCalledWith("gpt-4o-mini", null);
     expect(createModel).toHaveBeenCalledTimes(1);
     const payload = vi.mocked(createModel).mock.calls[0][0];
-    expect(payload).toMatchObject({modelCode: "gpt-4o-mini", upstreamModel: "gpt-4o-mini", enabled: false});
+    expect(payload).toMatchObject({
+      modelCode: "gpt-4o-mini",
+      upstreamModel: "gpt-4o-mini",
+      enabled: false,
+      accounts: [{accountCode: "acct-1", weight: 100, priority: 100, enabled: true}],
+      accountSelectionStrategy: "WEIGHTED"
+    });
+    expect(payload.providerAccountCode).toBeUndefined();
+    expect(updateModel).not.toHaveBeenCalled();
+  });
+
+  // ==================== 账户绑定（号池） ====================
+
+  it("编辑：按详情回填多个账户与策略，提交 accounts 且不再带 providerAccountCode", async () => {
+    const wrapper = await openDrawer({
+      model: editModel({
+        accounts: [
+          {accountCode: "acct-1", accountType: "OFFICIAL", providerName: "OpenAI", weight: 70, priority: 10, enabled: true},
+          {accountCode: "acct-2", accountType: "POOL", providerName: "OpenAI", weight: 30, priority: 20, enabled: false}
+        ],
+        accountSelectionStrategy: "PRIORITY"
+      })
+    });
+
+    const panelText = wrapper.find(".account-bind-panel").text();
+    expect(panelText).toContain("acct-1");
+    expect(panelText).toContain("acct-2");
+
+    const strategy = wrapper.findAllComponents(EnumControlStub)
+      .find((control) => control.props("enumName") === "ModelPoolSelectionStrategyEnum");
+    expect(strategy?.props("modelValue")).toBe("PRIORITY");
+    expect(strategy?.props("includeCodes")).toEqual(["WEIGHTED", "PRIORITY", "RANDOM"]);
+
+    await saveButton(wrapper).trigger("click");
+    await flushPromises();
+
+    const [, payload] = vi.mocked(updateModel).mock.calls[0];
+    expect(payload.accounts).toEqual([
+      {accountCode: "acct-1", weight: 70, priority: 10, enabled: true},
+      {accountCode: "acct-2", weight: 30, priority: 20, enabled: false}
+    ]);
+    expect(payload.accountSelectionStrategy).toBe("PRIORITY");
+    expect(payload.providerAccountCode).toBeUndefined();
+  });
+
+  it("未绑定账户时拒绝提交", async () => {
+    const wrapper = await openDrawer({model: editModel({accounts: []})});
+
+    await saveButton(wrapper).trigger("click");
+    await flushPromises();
+
+    expect(warned()).toContain("请至少绑定一个供应商账户");
+    expect(updateModel).not.toHaveBeenCalled();
+  });
+
+  it("启用模型至少需要一个启用的账户绑定", async () => {
+    const wrapper = await openDrawer({
+      model: editModel({
+        enabled: true,
+        accounts: [{accountCode: "acct-1", weight: 100, priority: 100, enabled: false}]
+      })
+    });
+
+    await saveButton(wrapper).trigger("click");
+    await flushPromises();
+
+    expect(warned()).toContain("启用模型至少需要一个启用的账户绑定");
+    expect(updateModel).not.toHaveBeenCalled();
+  });
+
+  it("账户权重为负时拒绝提交", async () => {
+    const wrapper = await openDrawer({
+      model: editModel({
+        accounts: [{accountCode: "acct-1", weight: 100, priority: 100, enabled: true}]
+      })
+    });
+    // el-input-number 的 min=0 阻止界面输入负数；这里直接改表单态验证兜底校验
+    const vm = wrapper.vm as unknown as { form: { accounts: Array<{weight: number}> } };
+    vm.form.accounts[0].weight = -1;
+    await flushPromises();
+
+    await saveButton(wrapper).trigger("click");
+    await flushPromises();
+
+    expect(warned()).toContain("权重不能为负数");
     expect(updateModel).not.toHaveBeenCalled();
   });
 
@@ -621,7 +739,7 @@ describe("ModelFormDrawer 供应商模型表单", () => {
     });
 
     // KLING_TASK 属于 CHAT_COMPLETIONS；切到 RESPONSES 后它不再适用
-    await wrapper.findComponent(EnumControlStub).vm.$emit("update:modelValue", "RESPONSES");
+    await protocolControls(wrapper)[0].vm.$emit("update:modelValue", "RESPONSES");
     await flushPromises();
 
     expect(warned().some((text) => text.includes("KLING_TASK"))).toBe(true);

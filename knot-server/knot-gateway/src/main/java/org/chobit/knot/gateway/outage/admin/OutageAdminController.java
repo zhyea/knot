@@ -54,18 +54,20 @@ public class OutageAdminController {
     @GetMapping
     public List<OutageAdminItem> list(@RequestParam(required = false) String ruleCode,
                                       @RequestParam(required = false) String modelCode,
+                                      @RequestParam(required = false) String accountCode,
                                       ServerHttpRequest request) {
         authorize(request);
         long now = System.currentTimeMillis();
         return store.list(now).stream()
                 .filter(entry -> isBlank(ruleCode) || ruleCode.equals(entry.ruleCode()))
                 .filter(entry -> isBlank(modelCode) || modelCode.equals(entry.modelCode()))
+                .filter(entry -> isBlank(accountCode) || accountCode.equals(entry.accountCode()))
                 .map(OutageAdminItem::of)
                 .toList();
     }
 
     /**
-     * 手动恢复：清除「规则 × 模型」的摘除状态，目标立即重新参与候选链。
+     * 手动恢复：清除「规则 × 模型 × 账户」的摘除状态，目标立即重新参与候选链。
      */
     @PostMapping("/release")
     public OutageAdminAck release(@RequestBody OutageAdminReleaseRequest body,
@@ -73,9 +75,11 @@ public class OutageAdminController {
         authorize(request);
         String ruleCode = requireText(body.ruleCode(), "ruleCode");
         String modelCode = requireText(body.modelCode(), "modelCode");
-        store.release(keys.of(ruleCode, modelCode));
-        log.warn("Outage target manually released: rule={}, model={}", ruleCode, modelCode);
-        return OutageAdminAck.released(ruleCode, modelCode);
+        String accountCode = requireText(body.accountCode(), "accountCode");
+        store.release(keys.of(ruleCode, modelCode, accountCode));
+        log.warn("Outage target manually released: rule={}, model={}, account={}",
+                ruleCode, modelCode, accountCode);
+        return OutageAdminAck.released(ruleCode, modelCode, accountCode);
     }
 
     /**
@@ -87,12 +91,13 @@ public class OutageAdminController {
         authorize(request);
         String ruleCode = requireText(body.ruleCode(), "ruleCode");
         String modelCode = requireText(body.modelCode(), "modelCode");
+        String accountCode = requireText(body.accountCode(), "accountCode");
         long now = System.currentTimeMillis();
         long cooldownMs = body.cooldownMillis();
-        store.forceEject(keys.of(ruleCode, modelCode), cooldownMs, now);
-        log.warn("Outage target manually ejected: rule={}, model={}, cooldownSec={}, reason={}",
-                ruleCode, modelCode, cooldownMs / 1000L, body.reason());
-        return OutageAdminAck.ejected(ruleCode, modelCode, now + cooldownMs);
+        store.forceEject(keys.of(ruleCode, modelCode, accountCode), cooldownMs, now);
+        log.warn("Outage target manually ejected: rule={}, model={}, account={}, cooldownSec={}, reason={}",
+                ruleCode, modelCode, accountCode, cooldownMs / 1000L, body.reason());
+        return OutageAdminAck.ejected(ruleCode, modelCode, accountCode, now + cooldownMs);
     }
 
     /**

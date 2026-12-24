@@ -10,6 +10,7 @@ import org.chobit.knot.svc.service.GatewayConfigQueryService;
 import org.chobit.knot.svc.service.support.ResourceTrafficPolicySupport;
 import org.chobit.knot.svc.vo.gateway.AppConfigVo;
 import org.chobit.knot.svc.vo.gateway.BillingRuleConfigVo;
+import org.chobit.knot.svc.vo.gateway.ModelAccountConfigVo;
 import org.chobit.knot.svc.vo.gateway.ModelApiBindingConfigVo;
 import org.chobit.knot.svc.vo.gateway.ModelConfigVo;
 import org.chobit.knot.svc.vo.gateway.ModelPoolConfigVo;
@@ -79,6 +80,7 @@ public class GatewayConfigCacheService {
     private final LoadingCache<String, List<RoutingRuleTargetConfigVo>> targetsByRuleIdCache;
     private final LoadingCache<Long, Optional<ModelConfigVo>> modelByIdCache;
     private final LoadingCache<String, Optional<ModelConfigVo>> modelByCodeCache;
+    private final LoadingCache<String, List<ModelAccountConfigVo>> modelAccountsByModelCodeCache;
     private final LoadingCache<Long, Optional<ModelPoolConfigVo>> modelPoolByIdCache;
     private final LoadingCache<String, Optional<ModelPoolConfigVo>> modelPoolByCodeCache;
     private final LoadingCache<String, List<ModelPoolItemConfigVo>> modelPoolItemsByPoolCodeCache;
@@ -102,6 +104,7 @@ public class GatewayConfigCacheService {
         this.targetsByRuleIdCache = listCache(configQuery::listTargetsByRuleCode);
         this.modelByIdCache = optionalCache(configQuery::getModelById);
         this.modelByCodeCache = optionalCache(configQuery::getModelByCode);
+        this.modelAccountsByModelCodeCache = listCache(configQuery::listModelAccountsByModelCode);
         this.modelPoolByIdCache = optionalCache(configQuery::getModelPoolById);
         this.modelPoolByCodeCache = optionalCache(configQuery::getModelPoolByCode);
         this.modelPoolItemsByPoolCodeCache = listCache(configQuery::listModelPoolItemsByPoolCode);
@@ -144,6 +147,16 @@ public class GatewayConfigCacheService {
             return null;
         }
         return modelByCodeCache.get(modelCode).orElse(null);
+    }
+
+    /**
+     * 模型可用账户绑定列表（按优先级降序、id 升序回源）。
+     */
+    public List<ModelAccountConfigVo> listModelAccountsByModelCode(String modelCode) {
+        if (modelCode == null) {
+            return List.of();
+        }
+        return modelAccountsByModelCodeCache.get(modelCode);
     }
 
     public ModelPoolConfigVo getModelPoolById(Long id) {
@@ -255,6 +268,7 @@ public class GatewayConfigCacheService {
         map.put(ConfigCacheDomain.MODEL, () -> {
             modelByIdCache.invalidateAll();
             modelByCodeCache.invalidateAll();
+            modelAccountsByModelCodeCache.invalidateAll();
             compatibleLogicalModelCodesCache.invalidateAll();
         });
         map.put(ConfigCacheDomain.MODEL_POOL, () -> {

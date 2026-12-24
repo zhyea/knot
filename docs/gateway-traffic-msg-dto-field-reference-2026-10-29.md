@@ -94,7 +94,7 @@
 
 ---
 
-## 4. `attempts[]`（AttemptMsgDto，17 字段 + outcome 枚举 + upstream 内嵌）
+## 4. `attempts[]`（AttemptMsgDto，18 字段 + outcome 枚举 + upstream 内嵌）
 
 一次上游调用尝试。序列按候选循环登记顺序，`seq` 从 1 递增。
 
@@ -103,6 +103,7 @@
 | `seq` | int | 序号，从 1 开始 |
 | `target_code` | string | 该候选目标业务码 |
 | `target_type` | string | 目标类型（`MODEL` / `MODEL_POOL`，来自 `RoutingRuleTargetDto.targetType()`） |
+| `provider_account_code` | string | 本次尝试实际选中的供应商账户业务码（号池账户循环的当前账户） |
 | `upstream_model_code` | string | 实际发往上游的模型标识（网关覆盖请求体 `model` 后的值） |
 | `priority` | int | 候选优先级 |
 | `primary` | boolean | 是否主目标（`RoutingRuleTargetDto.primary()`） |

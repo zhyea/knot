@@ -30,8 +30,9 @@ public class OutageTracker {
      * @param modelCode  供应商模型业务码（候选展开后的具体模型）
      * @param nowMillis  当前时刻
      */
-    public EjectionDecision evaluate(EjectionPolicy policy, String ruleCode, String modelCode, long nowMillis) {
-        String key = keys.of(ruleCode, modelCode);
+    public EjectionDecision evaluate(EjectionPolicy policy, String ruleCode, String modelCode,
+                                     String accountCode, long nowMillis) {
+        String key = keys.of(ruleCode, modelCode, accountCode);
         if (policy == null || !policy.isEnabled()) {
             return new EjectionDecision(key, OutageState.HEALTHY, false, false, false);
         }
@@ -88,6 +89,7 @@ public class OutageTracker {
     public void recordSlow(EjectionPolicy policy,
                            String ruleCode,
                            String modelCode,
+                           String accountCode,
                            long elapsedMillis,
                            long nowMillis) {
         if (policy == null || !policy.isEnabled() || !policy.isCountSlow()) {
@@ -96,7 +98,7 @@ public class OutageTracker {
         if (elapsedMillis < policy.slowFirstTokenMs()) {
             return;
         }
-        String key = keys.of(ruleCode, modelCode);
+        String key = keys.of(ruleCode, modelCode, accountCode);
         OutageState before = store.state(key, nowMillis);
         OutageState next = store.recordAnomaly(key, policy, AnomalyKind.SLOW, nowMillis);
         if (next.ejected(nowMillis) && !before.ejected(nowMillis)) {

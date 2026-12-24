@@ -47,12 +47,44 @@ public class GatewayTrafficGuard {
     }
 
     /**
-     * 检查当前路由目标：目标模型 + 其供应商账户。
+     * 检查模型级限流（MODEL 资源）：RPM 计数 + TPM 只读判断，每模型候选只应调用一次。
      *
-     * @return 放行或首个被拒原因
+     * @return 放行或拒绝原因
      */
-    public TrafficDecision checkTarget(RoutingRuleTargetDto target, TrafficCheckContext context) {
-        return checkResources(targetResources(target, context), Instant.now());
+    public TrafficDecision checkModelRateLimit(RoutingRuleTargetDto target, TrafficCheckContext context) {
+        if (target == null || target.targetId() == null) {
+            return TrafficDecision.allow();
+        }
+        ResourceRef ref = new ResourceRef(TrafficResourceTypeEnum.MODEL.code(), target.targetId(), target.targetCode());
+        TrafficPolicies policies = policySource.policiesOf(ref.type(), ref.id());
+        RateLimitPolicy rateLimit = policies == null ? null : policies.rateLimitPolicy();
+        return checkRateLimit(ref, rateLimit, Instant.now().toEpochMilli());
+    }
+
+    /**
+     * 检查供应商账户额度（PROVIDER 资源，只读判断）：每个账户尝试前调用，拒绝时换同模型下一账户。
+     *
+     * @return 放行或拒绝原因
+     */
+    public TrafficDecision checkProviderQuota(RoutingRuleTargetDto target, TrafficCheckContext context) {
+        if (target == null) {
+            return TrafficDecision.allow();
+        }
+        Long providerId = resolveProviderId(target.providerAccountCode(), context);
+        if (providerId == null) {
+            return TrafficDecision.allow();
+        }
+        ResourceRef ref = new ResourceRef(TrafficResourceTypeEnum.PROVIDER.code(), providerId, target.providerAccountCode());
+        TrafficPolicies policies = policySource.policiesOf(ref.type(), ref.id());
+        List<QuotaPolicy> quotas = policies == null ? List.of() : policies.quotaPolicies();
+        Instant now = Instant.now();
+        for (QuotaPolicy quota : quotas) {
+            TrafficDecision decision = checkQuota(ref, quota, now);
+            if (!decision.allowed()) {
+                return decision;
+            }
+        }
+        return TrafficDecision.allow();
     }
 
     /**
@@ -61,7 +93,7 @@ public class GatewayTrafficGuard {
      * @param routing 已解析的路由（应用 / 规则 / 消费者）
      * @param target 实际调用成功的路由目标（模型 / 供应商）
      * @param usage  本次用量（token 与成本）
-     * @param context 与 {@link #checkTarget} 共用的请求上下文
+     * @param context 与频控检查共用的请求上下文
      */
     public void record(ResolvedRouting routing,
                        RoutingRuleTargetDto target,

@@ -9,7 +9,6 @@ public class ProviderModelMappingEntity {
     private Long id;
     private String logicalModelCode;
     private String logicalModelName;
-    private String providerAccountCode;
     private String providerName;
     /** 由 join kb_models 派生（m.id），不落库 */
     private Long modelId;

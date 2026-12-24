@@ -19,5 +19,11 @@ public record ModelDto(Long id, String modelCode, String upstreamModel, String p
                        /** 创建时间：库侧 DEFAULT CURRENT_TIMESTAMP，只读；列表页时间列直接渲染 */
                        LocalDateTime createdAt,
                        /** 更新时间：库侧 ON UPDATE CURRENT_TIMESTAMP，只读 */
-                       LocalDateTime updatedAt) {
+                       LocalDateTime updatedAt,
+                       /** 账户绑定明细：详情返回，列表不填充 */
+                       List<ModelAccountBindingDto> accounts,
+                       /** 账户选择策略（WEIGHTED / PRIORITY / RANDOM） */
+                       String accountSelectionStrategy,
+                       /** 绑定账户数：列表展示用 */
+                       Integer accountCount) {
 }

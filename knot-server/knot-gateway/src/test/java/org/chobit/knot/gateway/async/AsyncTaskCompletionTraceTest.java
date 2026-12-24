@@ -215,6 +215,7 @@ class AsyncTaskCompletionTraceTest {
                             nullProxy(RoutingRuleMapper.class),
                             nullProxy(RoutingRuleTargetMapper.class),
                             nullProxy(ModelMapper.class),
+                            nullProxy(org.chobit.knot.dal.mapper.ModelAccountMapper.class),
                             nullProxy(ModelPoolMapper.class),
                             nullProxy(ProviderAccountMapper.class),
                             nullProxy(ProviderCredentialMapper.class),

@@ -14,10 +14,19 @@
 
     <sql id="MappingColumns">
         pm.id, pm.logical_model_code, lm.model_name AS logical_model_name,
-        pm.provider_account_code, p.name AS provider_name,
+        p.name AS provider_name,
         pm.model_code, m.id AS model_id,
         (select lm2.model_name from kb_provider_model_mappings pm2 join kb_logical_models lm2 on lm2.model_code = pm2.logical_model_code where pm2.model_code = m.model_code and lm2.is_deleted = 0 order by pm2.id asc limit 1) AS model_name,
         pm.provider_model_name, pm.status, pm.priority, pm.created_at, pm.updated_at
+    </sql>
+
+    <!-- provider_name 经模型主展示账户（绑定 priority 降序、先绑先取）关联供应商 -->
+    <sql id="MappingFrom">
+        from kb_provider_model_mappings pm
+        left join kb_logical_models lm on pm.logical_model_code = lm.model_code and lm.is_deleted = 0
+        left join kb_models m on pm.model_code = m.model_code and m.is_deleted = 0
+        left join kb_provider_accounts pa on pa.code = (select ma2.provider_account_code from kb_model_accounts ma2 where ma2.model_code = m.model_code order by ma2.priority desc, ma2.id asc limit 1)
+        left join kb_providers p on pa.provider_code = p.code
     </sql>
 
     <select id="list" resultType="org.chobit.knot.dal.entity.LogicalModelEntity">
@@ -134,48 +143,35 @@
 
     <select id="listMappings" resultType="org.chobit.knot.dal.entity.ProviderModelMappingEntity">
         select <include refid="MappingColumns"/>
-        from kb_provider_model_mappings pm
-        left join kb_logical_models lm on pm.logical_model_code = lm.model_code and lm.is_deleted = 0
-        left join kb_provider_accounts pa on pm.provider_account_code = pa.code
-        left join kb_providers p on pa.provider_code = p.code
-        left join kb_models m on pm.model_code = m.model_code and m.is_deleted = 0
+        <include refid="MappingFrom"/>
         where pm.logical_model_code = #{logicalModelCode}
         order by pm.priority asc, pm.id asc
     </select>
 
     <select id="listMappingsByModelId" resultType="org.chobit.knot.dal.entity.ProviderModelMappingEntity">
         select <include refid="MappingColumns"/>
-        from kb_provider_model_mappings pm
-        left join kb_logical_models lm on pm.logical_model_code = lm.model_code and lm.is_deleted = 0
-        left join kb_provider_accounts pa on pm.provider_account_code = pa.code
-        left join kb_providers p on pa.provider_code = p.code
-        left join kb_models m on pm.model_code = m.model_code and m.is_deleted = 0
+        <include refid="MappingFrom"/>
         where m.id = #{modelId}
         order by pm.priority asc, pm.id asc
     </select>
 
     <select id="getMappingById" resultType="org.chobit.knot.dal.entity.ProviderModelMappingEntity">
         select <include refid="MappingColumns"/>
-        from kb_provider_model_mappings pm
-        left join kb_logical_models lm on pm.logical_model_code = lm.model_code and lm.is_deleted = 0
-        left join kb_provider_accounts pa on pm.provider_account_code = pa.code
-        left join kb_providers p on pa.provider_code = p.code
-        left join kb_models m on pm.model_code = m.model_code and m.is_deleted = 0
+        <include refid="MappingFrom"/>
         where pm.id = #{id}
     </select>
 
     <insert id="insertMapping" useGeneratedKeys="true" keyProperty="id">
         insert into kb_provider_model_mappings(
-            logical_model_code, provider_account_code, model_code, provider_model_name, status, priority
+            logical_model_code, model_code, provider_model_name, status, priority
         ) values (
-            #{logicalModelCode}, #{providerAccountCode}, #{modelCode}, #{providerModelName}, #{status}, #{priority}
+            #{logicalModelCode}, #{modelCode}, #{providerModelName}, #{status}, #{priority}
         )
     </insert>
 
     <update id="updateMapping">
         update kb_provider_model_mappings
-        set provider_account_code = #{providerAccountCode},
-            model_code = #{modelCode},
+        set model_code = #{modelCode},
             provider_model_name = #{providerModelName},
             status = #{status},
             priority = #{priority}

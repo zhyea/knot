@@ -53,7 +53,7 @@ class GatewayRequestHandlerStreamingTrafficTest {
                 new TrafficCounterKeys("test", ZoneId.of("Asia/Shanghai")));
         // 构造器第 3 个参数是 trafficGuard；其余依赖本测试路径不触达，传 null
         handler = new GatewayRequestHandler(null, null, guard, null, null, null, null, null,
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null);
     }
 
     private RoutingRuleTargetDto target() {
@@ -79,11 +79,11 @@ class GatewayRequestHandlerStreamingTrafficTest {
                 false, List.of(), null, null, null);
 
         handler.recordStreamingUsage(context, routing, accounting(600L));
-        assertTrue(guard.checkTarget(candidate, trafficContext).allowed(),
+        assertTrue(guard.checkModelRateLimit(candidate, trafficContext).allowed(),
                 "第一次补记 600 < TPM 1000 应放行");
 
         handler.recordStreamingUsage(context, routing, accounting(600L));
-        assertFalse(guard.checkTarget(candidate, trafficContext).allowed(),
+        assertFalse(guard.checkModelRateLimit(candidate, trafficContext).allowed(),
                 "第二次补记累计 1200 > TPM 1000 应被拦截——证明流式用量确实进了账");
     }
 
@@ -101,7 +101,7 @@ class GatewayRequestHandlerStreamingTrafficTest {
 
         handler.recordStreamingUsage(context, routing, null);
 
-        assertTrue(guard.checkTarget(candidate, trafficContext).allowed(),
+        assertTrue(guard.checkModelRateLimit(candidate, trafficContext).allowed(),
                 "空用量不应记账，计数器保持 0");
     }
 }

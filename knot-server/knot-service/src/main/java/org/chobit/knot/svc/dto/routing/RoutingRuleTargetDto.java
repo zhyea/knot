@@ -17,4 +17,12 @@ public record RoutingRuleTargetDto(
          */
         String poolCode
 ) {
+
+    /**
+     * 返回同值副本，仅替换本次实际尝试的供应商账户码（不修改共享候选对象）。
+     */
+    public RoutingRuleTargetDto withProviderAccountCode(String accountCode) {
+        return new RoutingRuleTargetDto(targetType, targetId, targetCode, upstreamModelCode, targetName,
+                modelType, accountCode, priority, primary, poolCode);
+    }
 }

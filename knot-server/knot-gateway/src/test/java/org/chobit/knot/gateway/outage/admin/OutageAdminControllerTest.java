@@ -60,23 +60,25 @@ class OutageAdminControllerTest {
     @DisplayName("无令牌时 loopback 放行；列表只回非健康条目")
     void listReturnsUnhealthyOnlyForLoopback() {
         // 计数未达阈值（默认 5）：不算非健康，列表必须为空
-        store.recordAnomaly(keys.of("rule-a", "gpt-4o"), EjectionPolicy.DEFAULT,
+        store.recordAnomaly(keys.of("rule-a", "gpt-4o", "acct-a"), EjectionPolicy.DEFAULT,
                 AnomalyKind.FAILURE, System.currentTimeMillis());
 
-        assertTrue(controller.list(null, null, loopback()).isEmpty(), "未达阈值不应出现在管理面");
+        assertTrue(controller.list(null, null, null, loopback()).isEmpty(), "未达阈值不应出现在管理面");
 
         OutageAdminAck ack = controller.eject(
-                new OutageAdminEjectRequest("rule-a", "gpt-4o", 120, null), loopback());
+                new OutageAdminEjectRequest("rule-a", "gpt-4o", "acct-a", 120, null), loopback());
         assertEquals("rule-a", ack.ruleCode());
         assertEquals("gpt-4o", ack.modelCode());
+        assertEquals("acct-a", ack.accountCode());
         assertEquals("eject", ack.action());
         assertTrue(ack.ejected());
         assertEquals(OutageState.REASON_MANUAL, ack.reason());
 
-        List<OutageAdminItem> items = controller.list(null, null, loopback());
+        List<OutageAdminItem> items = controller.list(null, null, null, loopback());
         assertEquals(1, items.size());
         assertEquals("rule-a", items.get(0).ruleCode());
         assertEquals("gpt-4o", items.get(0).modelCode());
+        assertEquals("acct-a", items.get(0).accountCode());
         assertEquals(OutageState.REASON_MANUAL, items.get(0).reason());
         assertEquals(0, items.get(0).failures());
     }
@@ -88,11 +90,11 @@ class OutageAdminControllerTest {
         eject("rule-b", "claude");
         eject("rule-a", "claude");
 
-        assertEquals(2, controller.list("rule-a", null, loopback()).size());
-        List<OutageAdminItem> narrowed = controller.list("rule-a", "claude", loopback());
+        assertEquals(2, controller.list("rule-a", null, null, loopback()).size());
+        List<OutageAdminItem> narrowed = controller.list("rule-a", "claude", null, loopback());
         assertEquals(1, narrowed.size());
         assertEquals("claude", narrowed.get(0).modelCode());
-        assertTrue(controller.list(null, "no-such", loopback()).isEmpty());
+        assertTrue(controller.list(null, "no-such", null, loopback()).isEmpty());
     }
 
     @Test
@@ -100,11 +102,11 @@ class OutageAdminControllerTest {
     void releaseClearsEntry() {
         eject("rule-a", "gpt-4o");
 
-        OutageAdminAck ack = controller.release(new OutageAdminReleaseRequest("rule-a", "gpt-4o"), loopback());
+        OutageAdminAck ack = controller.release(new OutageAdminReleaseRequest("rule-a", "gpt-4o", "acct-a"), loopback());
         assertEquals("release", ack.action());
         assertFalse(ack.ejected());
 
-        assertTrue(controller.list(null, null, loopback()).isEmpty());
+        assertTrue(controller.list(null, null, null, loopback()).isEmpty());
     }
 
     @Test
@@ -112,21 +114,21 @@ class OutageAdminControllerTest {
     void tokenGuardsAccess() {
         properties.setToken("s3cret");
 
-        assertForbidden(() -> controller.list(null, null, loopback()));
-        assertForbidden(() -> controller.list(null, null,
+        assertForbidden(() -> controller.list(null, null, null, loopback()));
+        assertForbidden(() -> controller.list(null, null, null,
                 remote("127.0.0.1", TOKEN_HEADER, "wrong")));
 
-        List<OutageAdminItem> items = controller.list(null, null, remote("10.0.0.5", TOKEN_HEADER, "s3cret"));
+        List<OutageAdminItem> items = controller.list(null, null, null, remote("10.0.0.5", TOKEN_HEADER, "s3cret"));
         assertTrue(items.isEmpty(), "令牌校验通过后不再做 loopback 限制");
     }
 
     @Test
     @DisplayName("未配令牌：非 loopback 一律 403，loopback（含 IPv6）放行")
     void nonLoopbackDeniedWithoutToken() {
-        assertForbidden(() -> controller.list(null, null, remote("10.0.0.5")));
+        assertForbidden(() -> controller.list(null, null, null, remote("10.0.0.5")));
 
-        controller.list(null, null, remote("127.0.0.1"));
-        controller.list(null, null, remote("::1"));
+        controller.list(null, null, null, remote("127.0.0.1"));
+        controller.list(null, null, null, remote("::1"));
     }
 
     @Test
@@ -134,21 +136,21 @@ class OutageAdminControllerTest {
     void missingRemoteAddressIsNotLoopback() {
         ServerHttpRequest noRemote = MockServerHttpRequest.get("/_admin/outages").build();
 
-        assertForbidden(() -> controller.list(null, null, noRemote));
+        assertForbidden(() -> controller.list(null, null, null, noRemote));
     }
 
     @Test
     @DisplayName("手动摘除参数缺失 400")
     void ejectRejectsBlankFields() {
-        assertBadRequest(() -> controller.eject(new OutageAdminEjectRequest("", "gpt-4o", null, null), loopback()));
-        assertBadRequest(() -> controller.eject(new OutageAdminEjectRequest("rule-a", null, null, null), loopback()));
+        assertBadRequest(() -> controller.eject(new OutageAdminEjectRequest("", "gpt-4o", "acct-a", null, null), loopback()));
+        assertBadRequest(() -> controller.eject(new OutageAdminEjectRequest("rule-a", null, "acct-a", null, null), loopback()));
     }
 
     @Test
     @DisplayName("手动摘除默认冷却 60s，回执带剩余冷却")
     void ejectUsesDefaultCooldown() {
         OutageAdminAck ack = controller.eject(
-                new OutageAdminEjectRequest("rule-a", "gpt-4o", null, null), loopback());
+                new OutageAdminEjectRequest("rule-a", "gpt-4o", "acct-a", null, null), loopback());
 
         long remaining = ack.ejectedUntil() - System.currentTimeMillis();
         assertTrue(remaining > 50_000L && remaining <= 60_000L, "默认冷却应约 60s，实际剩余 " + remaining + "ms");
@@ -166,7 +168,7 @@ class OutageAdminControllerTest {
     }
 
     private void eject(String ruleCode, String modelCode) {
-        controller.eject(new OutageAdminEjectRequest(ruleCode, modelCode, 300, null), loopback());
+        controller.eject(new OutageAdminEjectRequest(ruleCode, modelCode, "acct-a", 300, null), loopback());
     }
 
     private static void assertForbidden(org.junit.jupiter.api.function.Executable call) {

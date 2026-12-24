@@ -143,6 +143,7 @@ function outageRow(overrides: Dict = {}): Dict {
   return {
     ruleCode: "r_gpt",
     modelCode: "m-1",
+    accountCode: "acct-1",
     failures: 3,
     slows: 1,
     windowEndAt: Date.now(),
@@ -665,7 +666,7 @@ describe("RoutingRuleFormDrawer 路由规则表单", () => {
 
     const wrapper = await openDrawer({rule: ruleRow()});
     const rows = wrapper.findAll(".outage-table .el-table__body tbody tr");
-    const cooldownOf = (index: number) => rows[index].findAll("td")[4].text();
+    const cooldownOf = (index: number) => rows[index].findAll("td")[5].text();
 
     expect(rows).toHaveLength(4);
     expect(rows[0].text()).toContain("摘除中");
@@ -697,8 +698,8 @@ describe("RoutingRuleFormDrawer 路由规则表单", () => {
     await wrapper.findAll(".outage-table .el-button")[0].trigger("click");
     await flushPromises();
 
-    expect(releaseGatewayOutage).toHaveBeenCalledWith({ruleCode: "R_GPT", modelCode: "m-1"});
-    expect(vi.mocked(ElMessage.success).mock.calls.at(-1)?.[0]).toBe("已恢复 m-1");
+    expect(releaseGatewayOutage).toHaveBeenCalledWith({ruleCode: "R_GPT", modelCode: "m-1", accountCode: "acct-1"});
+    expect(vi.mocked(ElMessage.success).mock.calls.at(-1)?.[0]).toBe("已恢复 m-1 / acct-1");
     expect(listGatewayOutages).toHaveBeenCalledTimes(2);
   });
 

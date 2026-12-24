@@ -9,6 +9,9 @@
           {{ row.providerName || (row.providerAccountCode ? `#${row.providerAccountCode}` : "-") }}
         </template>
       </el-table-column>
+      <el-table-column label="账户数" width="88" align="center">
+        <template #default="{ row }">{{ row.accountCount ?? 0 }}</template>
+      </el-table-column>
       <el-table-column label="类型" width="90">
         <template #default="{ row }">
           {{ modelTypeLabel(row.modelType) }}

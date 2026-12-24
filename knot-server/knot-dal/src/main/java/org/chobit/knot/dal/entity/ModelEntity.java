@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 @Data
 public class ModelEntity {
     private Long id;
-    /** 所属供应商账户 code（kb_provider_accounts.code） */
+    /** 主展示账户 code（派生自 kb_model_accounts 绑定首行，非实体列） */
     private String providerAccountCode;
     /** 关联 kb_providers.name，仅查询展示 */
     private String providerName;
@@ -27,6 +27,8 @@ public class ModelEntity {
     private String remark;
     /** 绑定计费规则业务码（kb_billing_rules.code），非主键 id */
     private String billingRuleCode;
+    /** 账户选择策略（ModelPoolSelectionStrategyEnum）：WEIGHTED / PRIORITY / RANDOM */
+    private String accountSelectionStrategy;
     /** 启用状态（EnabledStatusEnum）：1-启用 0-停用 */
     private Integer status;
     /** 逻辑删除：0-否 1-是（uk_models_code 不区分 is_deleted，删除后同 code 只能恢复，不能新建） */

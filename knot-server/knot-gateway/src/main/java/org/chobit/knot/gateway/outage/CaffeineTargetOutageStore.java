@@ -114,15 +114,18 @@ public class CaffeineTargetOutageStore implements TargetOutageStore {
     }
 
     /**
-     * 从 {@code <prefix>:RULE:<ruleCode>:MODEL:<modelCode>} 反解出规则与模型码。
+     * 从 {@code <prefix>:RULE:<ruleCode>:MODEL:<modelCode>:ACCOUNT:<accountCode>} 反解出规则、模型与账户码。
      */
     private static OutageEntry parseEntry(String key, OutageState state) {
         int ruleIndex = key.indexOf(":RULE:");
         int modelIndex = key.indexOf(":MODEL:", ruleIndex + 1);
-        if (ruleIndex < 0 || modelIndex < 0) {
+        int accountIndex = key.indexOf(":ACCOUNT:", modelIndex + 1);
+        if (ruleIndex < 0 || modelIndex < 0 || accountIndex < 0) {
             return null;
         }
-        return new OutageEntry(key.substring(ruleIndex + 6, modelIndex), key.substring(modelIndex + 7), state);
+        return new OutageEntry(key.substring(ruleIndex + 6, modelIndex),
+                key.substring(modelIndex + 7, accountIndex),
+                key.substring(accountIndex + 9), state);
     }
 
     /**

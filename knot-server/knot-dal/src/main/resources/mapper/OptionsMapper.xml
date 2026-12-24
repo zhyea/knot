@@ -20,6 +20,9 @@
     <result column="meta" property="meta"/>
   </resultMap>
 
+  <!-- 模型主展示账户：按绑定优先级降序、先绑先取 -->
+  <sql id="modelPrimaryAccountCode">(select ma2.provider_account_code from kb_model_accounts ma2 where ma2.model_code = m.model_code order by ma2.priority desc, ma2.id asc limit 1)</sql>
+
   <!-- ==================== 用户（value=username；路由规则/应用/消费者均按 username 绑定用户） ==================== -->
   <select id="listUserUsernameOptions" resultMap="optionRow">
     select u.username as value,
@@ -179,8 +182,8 @@
     select m.model_code as value,
     m.model_code as label,
     0 as disabled,
-    json_object('providerName', COALESCE(p.name, m.provider_account_code),
-    'providerAccountCode', m.provider_account_code,
+    json_object('providerName', COALESCE(p.name, <include refid="modelPrimaryAccountCode"/>),
+    'providerAccountCode', <include refid="modelPrimaryAccountCode"/>,
     'modelType', lm.model_type,
     'logicalModelCode', pmm.logical_model_code,
     'status', m.status) as meta
@@ -188,15 +191,14 @@
     left join kb_provider_model_mappings pmm on pmm.model_code = m.model_code
     left join kb_logical_models lm on lm.model_code = pmm.logical_model_code and lm.is_deleted = 0
     <!-- 账户码 ≠ 供应商码：必须经 kb_provider_accounts 中转，否则 p.name 恒空、providerName 退化成账户码 -->
-    left join kb_provider_accounts pa on pa.code = m.provider_account_code
+    left join kb_provider_accounts pa on pa.code = <include refid="modelPrimaryAccountCode"/>
     left join kb_providers p on p.code = pa.provider_code
     where 1 = 1
     and m.is_deleted = 0
     <if test="enabledOnly">and m.status = 1</if>
     <if test="logicalModelCode != null and logicalModelCode != ''">and pmm.logical_model_code = #{logicalModelCode}</if>
     <if test="modelFamilyCode != null and modelFamilyCode != ''">and lm.model_family = #{modelFamilyCode}</if>
-    <if test="providerAccountCode != null and providerAccountCode != ''">and m.provider_account_code =
-      #{providerAccountCode}
+    <if test="providerAccountCode != null and providerAccountCode != ''">and exists (select 1 from kb_model_accounts ma where ma.model_code = m.model_code and ma.provider_account_code = #{providerAccountCode})
     </if>
     <if test="keyword != null and keyword != ''">
       and (m.model_code like concat('%', #{keyword}, '%')
@@ -210,8 +212,8 @@
     select m.model_code as value,
     m.model_code as label,
     (case when m.status = 1 then 0 else 1 end) as disabled,
-    json_object('providerName', COALESCE(p.name, m.provider_account_code),
-    'providerAccountCode', m.provider_account_code,
+    json_object('providerName', COALESCE(p.name, <include refid="modelPrimaryAccountCode"/>),
+    'providerAccountCode', <include refid="modelPrimaryAccountCode"/>,
     'modelType', lm.model_type,
     'logicalModelCode', pmm.logical_model_code,
     'status', m.status) as meta
@@ -219,7 +221,7 @@
     left join kb_provider_model_mappings pmm on pmm.model_code = m.model_code
     left join kb_logical_models lm on lm.model_code = pmm.logical_model_code and lm.is_deleted = 0
     <!-- 账户码 ≠ 供应商码：必须经 kb_provider_accounts 中转，否则 p.name 恒空、providerName 退化成账户码 -->
-    left join kb_provider_accounts pa on pa.code = m.provider_account_code
+    left join kb_provider_accounts pa on pa.code = <include refid="modelPrimaryAccountCode"/>
     left join kb_providers p on p.code = pa.provider_code
     where m.is_deleted = 0
     and m.model_code in

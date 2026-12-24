@@ -50,16 +50,6 @@
 
           <el-row :gutter="16" class="form-grid">
             <el-col :span="13">
-              <el-form-item label="供应商账户" required>
-                <ProviderAccountTreeSelect
-                  v-model="form.providerAccountCode"
-                  placeholder="请选择供应商账户"
-                  style="width: 100%"
-                  @change="onProviderAccountChange"
-                />
-              </el-form-item>
-            </el-col>
-            <el-col :span="11">
               <el-form-item label="统一模型" required>
                 <RemoteEntitySelect
                   v-model="form.logicalModelCode"
@@ -110,6 +100,18 @@
         <div class="space-line"/>
 
         <div class="slot-body model-section">
+          <ModelAccountBindPanel
+            :accounts="form.accounts"
+            :strategy="form.accountSelectionStrategy"
+            @update:accounts="onAccountsChange"
+            @update:strategy="onStrategyChange"
+            @update:base-url="onAccountBaseUrl"
+          />
+        </div>
+
+        <div class="space-line"/>
+
+        <div class="slot-body model-section">
           <div class="section-head">
             <div>
               <h3>绑定配置</h3>
@@ -127,7 +129,7 @@
                 v-model="form.billingRuleCode"
                 :load-function="loadBillingRuleOptions"
                 :extra-params="billingRuleFilterParams"
-                :disabled="!form.providerAccountCode || !form.logicalModelCode"
+                :disabled="form.accounts.length === 0 || !form.logicalModelCode"
                 placeholder="请选择计费规则"
                 style="width: 100%"
               />
@@ -371,11 +373,11 @@ import {type PropType, computed, nextTick, reactive, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import {ElMessage} from "element-plus";
 import {QuestionFilled, RefreshRight} from "@element-plus/icons-vue";
-import type {Dict, Row, OptionItem, ProviderAccountMeta} from "@/types";
+import type {Dict, Row, ModelAccountBinding} from "@/types";
 import EnumControl from "../common/EnumControl.vue";
 import RemoteEntitySelect from "../common/RemoteEntitySelect.vue";
 import TrafficPolicySection from "../common/TrafficPolicySection.vue";
-import ProviderAccountTreeSelect from "../provider/ProviderAccountTreeSelect.vue";
+import ModelAccountBindPanel from "./ModelAccountBindPanel.vue";
 import {useModelTypes} from "@/composables/useModelTypes";
 
 import {
@@ -394,7 +396,7 @@ import {
 } from "@/api/models";
 import {listBillingRules} from "@/api/billing";
 import {listAsyncTaskProfileOptions} from "@/api/asyncTaskProfiles";
-import {listBillingRuleOptions, listLogicalModelOptions} from "@/api/options";
+import {listBillingRuleOptions, listLogicalModelOptions, listProviderAccountOptions} from "@/api/options";
 import {normalizeOptionList, toOptionsLoader} from "@/utils/options";
 import {normalizeProtocolCode} from "@/utils/protocolCode";
 import {useMissingOptionGuard} from "@/composables/useMissingOptionGuard";
@@ -485,7 +487,8 @@ interface ModelFormState {
   /** 模型级路径前缀（如供应商 endpoint_id），空表示无前缀；上游 host 由供应商账户提供 */
   basePath: string;
   remark: string;
-  providerAccountCode: string | null;
+  accounts: ModelAccountBinding[];
+  accountSelectionStrategy: string;
   logicalModelCode: string | null;
   /** 绑定计费规则用业务码 code（kb_billing_rules.code），不绑主键 id */
   billingRuleCode: string | null;
@@ -501,7 +504,8 @@ const form = reactive<ModelFormState>({
   upstreamModel: "",
   basePath: "",
   remark: "",
-  providerAccountCode: null,
+  accounts: [],
+  accountSelectionStrategy: "WEIGHTED",
   logicalModelCode: null,
   billingRuleCode: null,
   version: "",
@@ -628,8 +632,31 @@ function requestAdapterLabel(item: Row): string {
 }
 
 /** 选中供应商账户后只读展示上游地址：host 归账户所有，模型侧不再回填、也不再允许覆盖。 */
-function onProviderAccountChange(account: OptionItem<ProviderAccountMeta> | null) {
-  accountBaseUrl.value = account?.meta?.baseUrl ?? "";
+function onAccountBaseUrl(baseUrl: unknown) {
+  accountBaseUrl.value = String(baseUrl ?? "");
+}
+
+function onAccountsChange(accounts: ModelAccountBinding[]) {
+  form.accounts = Array.isArray(accounts) ? accounts : [];
+}
+
+function onStrategyChange(strategy: unknown) {
+  form.accountSelectionStrategy = String(strategy || "WEIGHTED");
+}
+
+async function loadPrimaryAccountBaseUrl(accountCode: string | null | undefined) {
+  const code = String(accountCode ?? "").trim();
+  if (!code) {
+    accountBaseUrl.value = "";
+    return;
+  }
+  try {
+    const page = await listProviderAccountOptions({values: [code], enabledOnly: false});
+    const item = (page?.list || []).find((row) => String(row.value) === code);
+    accountBaseUrl.value = item?.meta?.baseUrl ?? "";
+  } catch {
+    accountBaseUrl.value = "";
+  }
 }
 
 /** 新建时的默认版本：打开表单时的当前时间（小时级，如 v2026092910） */
@@ -660,7 +687,8 @@ function fillForm(row: Row) {
   form.upstreamModel = row.upstreamModel || "";
   form.basePath = row.basePath || "";
   form.remark = row.remark || "";
-  form.providerAccountCode = row.providerAccountCode ?? null;
+  form.accounts = normalizeAccountBindings(row.accounts);
+  form.accountSelectionStrategy = row.accountSelectionStrategy || "WEIGHTED";
   form.logicalModelCode = row.logicalModelCode ?? null;
   form.billingRuleCode = row.billingRuleCode ?? null;
   form.version = row.version || "1.0.0";
@@ -687,15 +715,18 @@ watch(
 );
 
 watch(
-  () => [form.providerAccountCode, form.logicalModelCode],
-  async ([providerAccountCode, logicalModelCode], [oldAccountCode, oldLogicalModelCode]) => {
+  () => [form.accounts.map((item) => item.accountCode).join(","), form.logicalModelCode],
+  async ([accountCodes, logicalModelCode], [oldAccountCodes, oldLogicalModelCode]) => {
     if (!props.modelValue || resettingForm.value) {
       return;
     }
-    if (providerAccountCode !== oldAccountCode || logicalModelCode !== oldLogicalModelCode) {
+    if (accountCodes !== oldAccountCodes || logicalModelCode !== oldLogicalModelCode) {
       // 模型族随统一模型变化，已绑定的规则不再适用，一并清空
       form.billingRuleCode = null;
       boundBillingRule.value = null;
+    }
+    if (accountCodes !== oldAccountCodes) {
+      void loadPrimaryAccountBaseUrl(form.accounts[0]?.accountCode);
     }
   }
 );
@@ -745,6 +776,7 @@ async function resetForm(): Promise<boolean> {
         const detail = await getModel(sourceId);
         if (!detail) throw new Error("模型详情为空");
         fillForm(props.copyFromId != null ? buildModelCopy(detail) : detail);
+        void loadPrimaryAccountBaseUrl(form.accounts[0]?.accountCode);
       } finally {
         detailLoading.value = false;
       }
@@ -754,7 +786,8 @@ async function resetForm(): Promise<boolean> {
       form.upstreamModel = "";
       form.basePath = "";
       form.remark = "";
-      form.providerAccountCode = null;
+      form.accounts = [];
+      form.accountSelectionStrategy = "WEIGHTED";
       accountBaseUrl.value = "";
       form.logicalModelCode = null;
       form.billingRuleCode = null;
@@ -770,7 +803,7 @@ async function resetForm(): Promise<boolean> {
     emit("update:modelValue", false);
     return false;
   } finally {
-    // 等 providerAccountCode / logicalModelCode 的联动 watch .flush 完再放开守卫，
+    // 等 accounts / logicalModelCode 的联动 watch .flush 完再放开守卫，
     // 否则它们会把刚从详情回填的 billingRuleCode 当「用户改绑」清掉。
     await nextTick();
     resettingForm.value = false;
@@ -860,7 +893,7 @@ function validateRequired(showMessage = true) {
   const checks: Array<[unknown, string]> = [
     [form.modelCode?.trim(), "请填写模型编码"],
     [form.upstreamModel?.trim(), "请填写上游模型"],
-    [form.providerAccountCode, "请选择供应商账户"],
+    [form.accounts.length > 0, "请至少绑定一个供应商账户"],
     [form.logicalModelCode, "请选择统一模型"],
     [form.billingRuleCode, "请选择计费规则"]
   ];
@@ -874,6 +907,30 @@ function validateRequired(showMessage = true) {
   if (!selectedLogicalModel.value || !isEnabledLogicalModel(selectedLogicalModel.value)) {
     if (showMessage) {
       ElMessage.warning("只能绑定已启用的统一模型");
+    }
+    return false;
+  }
+  if (form.accounts.some((item) => !String(item.accountCode ?? "").trim())) {
+    if (showMessage) {
+      ElMessage.warning("请选择供应商账户");
+    }
+    return false;
+  }
+  if (form.accounts.some((item) => Number(item.weight) < 0 || !Number.isFinite(Number(item.weight)))) {
+    if (showMessage) {
+      ElMessage.warning("权重不能为负数");
+    }
+    return false;
+  }
+  if (form.accounts.some((item) => Number(item.priority) < 0 || !Number.isFinite(Number(item.priority)))) {
+    if (showMessage) {
+      ElMessage.warning("优先级不能为负数");
+    }
+    return false;
+  }
+  if (form.enabled && !form.accounts.some((item) => item.enabled === true)) {
+    if (showMessage) {
+      ElMessage.warning("启用模型至少需要一个启用的账户绑定");
     }
     return false;
   }
@@ -907,6 +964,23 @@ function createApiBinding(source: Dict = {}): ModelApiBinding {
 
 function normalizeApiBindings(list: unknown): ModelApiBinding[] {
   return Array.isArray(list) ? list.map((item) => createApiBinding(item)) : [];
+}
+
+function normalizeAccountBindings(list: unknown): ModelAccountBinding[] {
+  if (!Array.isArray(list)) {
+    return [];
+  }
+  return list
+    .filter((item): item is Dict => Boolean(item))
+    .map((item) => ({
+      accountCode: String(item.accountCode ?? "").trim(),
+      accountType: item.accountType ?? null,
+      providerName: item.providerName ?? null,
+      weight: Number.isFinite(Number(item.weight)) ? Number(item.weight) : 100,
+      priority: Number.isFinite(Number(item.priority)) ? Number(item.priority) : 100,
+      enabled: item.enabled === true
+    }))
+    .filter((item) => item.accountCode !== "");
 }
 
 function addApiBinding() {
@@ -1165,7 +1239,13 @@ function buildPayload() {
     upstreamModel: form.upstreamModel?.trim(),
     basePath: form.basePath?.trim() || "",
     remark: form.remark?.trim() || null,
-    providerAccountCode: form.providerAccountCode,
+    accounts: form.accounts.map((item) => ({
+      accountCode: item.accountCode,
+      weight: Number.isFinite(Number(item.weight)) ? Number(item.weight) : 0,
+      priority: Number.isFinite(Number(item.priority)) ? Number(item.priority) : 100,
+      enabled: item.enabled === true
+    })),
+    accountSelectionStrategy: form.accountSelectionStrategy || "WEIGHTED",
     logicalModelCode: form.logicalModelCode,
     billingRuleCode: form.billingRuleCode,
     version: form.version,

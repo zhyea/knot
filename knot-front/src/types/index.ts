@@ -68,6 +68,16 @@ export interface ModelMeta {
   status?: number | null;
 }
 
+/** 供应商模型绑定的账户（字段与后端 ModelAccountBindingItem 对齐） */
+export interface ModelAccountBinding {
+  accountCode: string;
+  accountType?: string | null;
+  providerName?: string | null;
+  weight: number;
+  priority: number;
+  enabled: boolean;
+}
+
 /** 用户：登录名（value 是 username，非主键 id —— 跨模块绑定存 code 不存 id）。 */
 export interface UserOptionMeta {
   username?: string | null;

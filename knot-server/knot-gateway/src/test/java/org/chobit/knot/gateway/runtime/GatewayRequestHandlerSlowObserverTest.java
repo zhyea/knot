@@ -80,6 +80,6 @@ class GatewayRequestHandlerSlowObserverTest {
     }
 
     private String key(String modelCode) {
-        return new OutageKeys("knot:outage").of("rule-a", modelCode);
+        return new OutageKeys("knot:outage").of("rule-a", modelCode, "provider-a");
     }
 }

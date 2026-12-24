@@ -30,7 +30,9 @@ class GatewayTrafficGuardTest {
     void allowsWhenNoPolicyConfigured() {
         setUpWith(new TrafficPolicies(null, List.of()));
 
-        assertTrue(guard.checkTarget(target(), guard.newContext()).allowed());
+        var context = guard.newContext();
+        assertTrue(guard.checkModelRateLimit(target(), context).allowed());
+        assertTrue(guard.checkProviderQuota(target(), context).allowed());
     }
 
     @Test
@@ -38,10 +40,10 @@ class GatewayTrafficGuardTest {
         setUpWith(new TrafficPolicies(new RateLimitPolicy(2, 0), List.of()));
         var context = guard.newContext();
 
-        assertTrue(guard.checkTarget(target(), context).allowed());
-        assertTrue(guard.checkTarget(target(), context).allowed());
+        assertTrue(guard.checkModelRateLimit(target(), context).allowed());
+        assertTrue(guard.checkModelRateLimit(target(), context).allowed());
 
-        TrafficDecision rejected = guard.checkTarget(target(), context);
+        TrafficDecision rejected = guard.checkModelRateLimit(target(), context);
         assertFalse(rejected.allowed());
         assertEquals(TrafficRejectReason.RATE_LIMIT_RPM, rejected.reason());
         assertEquals(2L, rejected.limit());
@@ -56,8 +58,8 @@ class GatewayTrafficGuardTest {
         setUpWith(new TrafficPolicies(new RateLimitPolicy(1, 0), List.of()));
         var context = guard.newContext();
 
-        assertTrue(guard.checkTarget(target(), context).allowed());
-        TrafficDecision rejected = guard.checkTarget(target(), context);
+        assertTrue(guard.checkModelRateLimit(target(), context).allowed());
+        TrafficDecision rejected = guard.checkModelRateLimit(target(), context);
 
         long now = System.currentTimeMillis();
         assertTrue(rejected.resetAtMillis() > now, "重置时刻应在未来");
@@ -70,10 +72,10 @@ class GatewayTrafficGuardTest {
         var context = guard.newContext();
 
         guard.record(null, target(), usage(600L, null, null), context);
-        assertTrue(guard.checkTarget(target(), context).allowed(), "TPM 未累计到上限前应放行");
+        assertTrue(guard.checkModelRateLimit(target(), context).allowed(), "TPM 未累计到上限前应放行");
 
         guard.record(null, target(), usage(600L, null, null), context);
-        TrafficDecision rejected = guard.checkTarget(target(), context);
+        TrafficDecision rejected = guard.checkModelRateLimit(target(), context);
         assertFalse(rejected.allowed());
         assertEquals(TrafficRejectReason.RATE_LIMIT_TPM, rejected.reason());
         assertEquals(1000L, rejected.limit());
@@ -86,7 +88,7 @@ class GatewayTrafficGuardTest {
         var context = guard.newContext();
 
         guard.record(null, quotaTarget(), usage(1000L, null, null), context);
-        TrafficDecision rejected = guard.checkTarget(quotaTarget(), context);
+        TrafficDecision rejected = guard.checkProviderQuota(quotaTarget(), context);
         assertFalse(rejected.allowed());
         assertEquals(TrafficRejectReason.QUOTA_TOKENS, rejected.reason());
         assertEquals(1000L, rejected.limit());
@@ -99,10 +101,10 @@ class GatewayTrafficGuardTest {
         var context = guard.newContext();
 
         guard.record(null, quotaTarget(), usage(100L, new BigDecimal("6.00"), "USD"), context);
-        assertTrue(guard.checkTarget(quotaTarget(), context).allowed());
+        assertTrue(guard.checkProviderQuota(quotaTarget(), context).allowed());
 
         guard.record(null, quotaTarget(), usage(100L, new BigDecimal("6.00"), "USD"), context);
-        TrafficDecision rejected = guard.checkTarget(quotaTarget(), context);
+        TrafficDecision rejected = guard.checkProviderQuota(quotaTarget(), context);
         assertFalse(rejected.allowed());
         assertEquals(TrafficRejectReason.QUOTA_COST, rejected.reason());
         assertEquals(10_000_000_000_000L, rejected.limit(), "10.00 应换算成 10^12 计数");
@@ -118,10 +120,10 @@ class GatewayTrafficGuardTest {
         var context = guard.newContext();
 
         guard.record(null, quotaTarget(), usage(1L, new BigDecimal("0.000000000001"), "USD"), context);
-        assertTrue(guard.checkTarget(quotaTarget(), context).allowed());
+        assertTrue(guard.checkProviderQuota(quotaTarget(), context).allowed());
 
         guard.record(null, quotaTarget(), usage(1L, new BigDecimal("0.000000000001"), "USD"), context);
-        TrafficDecision rejected = guard.checkTarget(quotaTarget(), context);
+        TrafficDecision rejected = guard.checkProviderQuota(quotaTarget(), context);
         assertFalse(rejected.allowed(), "两次 1e-12 应刚好触到 2e-12 上限");
         assertEquals(2L, rejected.limit());
         assertEquals(2L, rejected.used());
@@ -172,7 +174,7 @@ class GatewayTrafficGuardTest {
         var context = guard.newContext();
 
         guard.record(null, quotaTarget(), usage(100L, new BigDecimal("600.00"), "USD"), context);
-        assertTrue(guard.checkTarget(quotaTarget(), context).allowed(), "币种不符不应累加成本");
+        assertTrue(guard.checkProviderQuota(quotaTarget(), context).allowed(), "币种不符不应累加成本");
     }
 
     @Test
@@ -182,7 +184,7 @@ class GatewayTrafficGuardTest {
         var context = guard.newContext();
 
         guard.record(null, target(), usage(5000L, null, null), context);
-        assertTrue(guard.checkTarget(target(), context).allowed());
+        assertTrue(guard.checkModelRateLimit(target(), context).allowed());
     }
 
     private void setUpWith(TrafficPolicies policies) {
@@ -211,7 +213,7 @@ class GatewayTrafficGuardTest {
      */
     private RoutingRuleTargetDto target() {
         return new RoutingRuleTargetDto(MODEL, MODEL_ID, "model-code", "upstream-model",
-                "模型", "CHAT", null, 1, true, null);
+                "模型", "CHAT", PROVIDER_CODE, 1, true, null);
     }
 
     /**

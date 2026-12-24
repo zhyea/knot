@@ -24,7 +24,7 @@ class CaffeineTargetOutageStoreTest {
 
     /** 基准时刻取真实当前时间：Caffeine 逐键过期按真实墙钟计算，假时间戳会让条目立即过期 */
     private static final long NOW = System.currentTimeMillis();
-    private static final String KEY = "knot:outage:RULE:rule-a:MODEL:gpt-4o";
+    private static final String KEY = "knot:outage:RULE:rule-a:MODEL:gpt-4o:ACCOUNT:acct-a";
 
     private OutageState fail(int times, long now) {
         OutageState state = store.state(KEY, now);
@@ -87,7 +87,7 @@ class CaffeineTargetOutageStoreTest {
     @Test
     @DisplayName("列举只返回当前非健康条目，且反解出规则与模型码")
     void listReturnsUnhealthyOnly() {
-        String other = "knot:outage:RULE:rule-b:MODEL:claude";
+        String other = "knot:outage:RULE:rule-b:MODEL:claude:ACCOUNT:acct-b";
         fail(3, NOW);
         // 未达阈值的条目（慢信号 1 次 < 3）不应出现在列举里
         store.recordAnomaly(other, POLICY, AnomalyKind.SLOW, NOW);
@@ -107,6 +107,7 @@ class CaffeineTargetOutageStoreTest {
                 .findFirst()
                 .orElseThrow();
         assertEquals("gpt-4o", a.modelCode());
+        assertEquals("acct-a", a.accountCode());
     }
 
     @Test

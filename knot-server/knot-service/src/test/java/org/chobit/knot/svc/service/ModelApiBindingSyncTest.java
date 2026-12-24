@@ -3,10 +3,13 @@ package org.chobit.knot.svc.service;
 import java.util.List;
 import org.chobit.knot.common.constants.enums.EnabledStatusEnum;
 import org.chobit.knot.svc.converter.ModelConverter;
+import org.chobit.knot.dal.mapper.ModelAccountMapper;
+import org.chobit.knot.svc.dto.model.ModelAccountBindingDto;
 import org.chobit.knot.svc.dto.model.ModelApiBindingDto;
 import org.chobit.knot.svc.dto.model.ModelDto;
 import org.chobit.knot.dal.entity.BillingRuleEntity;
 import org.chobit.knot.dal.entity.LogicalModelEntity;
+import org.chobit.knot.dal.entity.ModelAccountEntity;
 import org.chobit.knot.dal.entity.ModelApiBindingEntity;
 import org.chobit.knot.dal.entity.ModelEntity;
 import org.chobit.knot.dal.entity.ProviderAccountEntity;
@@ -54,6 +57,7 @@ class ModelApiBindingSyncTest {
     private static final Long BINDING_ID = 10L;
 
     private final ModelMapper modelMapper = mock(ModelMapper.class);
+    private final ModelAccountMapper modelAccountMapper = mock(ModelAccountMapper.class);
     private final DiscountPolicyMapper discountPolicyMapper = mock(DiscountPolicyMapper.class);
     private final ModelApiBindingMapper bindingMapper = mock(ModelApiBindingMapper.class);
     private final AsyncTaskProfileMapper asyncTaskProfileMapper = mock(AsyncTaskProfileMapper.class);
@@ -79,7 +83,7 @@ class ModelApiBindingSyncTest {
     };
 
     private final ModelService service = new ModelService(
-            modelMapper, discountPolicyMapper, new ModelApiBindingSupport(bindingMapper, asyncTaskProfileMapper),
+            modelMapper, modelAccountMapper, discountPolicyMapper, new ModelApiBindingSupport(bindingMapper, asyncTaskProfileMapper),
             logicalModelMapper, billingRuleMapper, providerAccountMapper,
             modelConverter, trafficPolicySupport, null, null);
 
@@ -108,7 +112,9 @@ class ModelApiBindingSyncTest {
 
         ProviderAccountEntity account = new ProviderAccountEntity();
         account.setCode("acct-1");
+        account.setProviderCode("prov-1");
         when(providerAccountMapper.getByCode("acct-1")).thenReturn(account);
+        when(modelAccountMapper.listByModelCode(any())).thenReturn(List.<ModelAccountEntity>of());
 
         when(modelConverter.toEntity(any(ModelDto.class))).thenAnswer(invocation -> new ModelEntity());
         when(modelConverter.toDto(any(ModelEntity.class))).thenAnswer(invocation -> {
@@ -116,7 +122,7 @@ class ModelApiBindingSyncTest {
             return new ModelDto(source.getId(), source.getModelCode(), source.getUpstreamModel(),
                     source.getProviderAccountCode(), null, null, null, "1.0.0", source.getBasePath(),
                     null, true, "logical-gpt", "billing-1", null, null, List.of(), false, null,
-                    source.getCreatedAt(), source.getUpdatedAt());
+                    source.getCreatedAt(), source.getUpdatedAt(), null, null, null);
         });
         when(bindingMapper.listByModelId(MODEL_ID)).thenReturn(List.of());
     }
@@ -170,7 +176,9 @@ class ModelApiBindingSyncTest {
     private ModelDto request(List<ModelApiBindingDto> bindings) {
         return new ModelDto(MODEL_ID, "gpt-4o", "gpt-4o", "acct-1", null, null, "CHAT",
                 "1.0.0", "/ep-1", null, true, "logical-gpt", "billing-1",
-                null, null, bindings, false, null, null, null);
+                null, null, bindings, false, null, null, null,
+                List.of(new ModelAccountBindingDto("acct-1", null, null, 100, 100, true)),
+                "WEIGHTED", 1);
     }
 
     private ModelApiBindingEntity existingBinding() {

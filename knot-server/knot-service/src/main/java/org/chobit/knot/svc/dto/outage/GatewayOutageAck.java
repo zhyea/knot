@@ -13,6 +13,7 @@ package org.chobit.knot.svc.dto.outage;
 public record GatewayOutageAck(
         String ruleCode,
         String modelCode,
+        String accountCode,
         String action,
         boolean ejected,
         long ejectedUntil,

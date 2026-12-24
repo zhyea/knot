@@ -85,7 +85,8 @@ public class AsyncTaskCompletion implements AsyncTaskSettlementPort {
                 model.id(),
                 ModelApiProtocolEnum.fromCode(context.protocol()),
                 context.traceparent(),
-                context.requestId());
+                context.requestId(),
+                context.providerAccountCode());
         // 只加工「交给提取器的输入」；证据另传原文，与落库的 terminal_body 同源
         String evidenceBody = queryBody;
         queryBody = queryBodyForUsage(queryBody, task.pollSpecJson());

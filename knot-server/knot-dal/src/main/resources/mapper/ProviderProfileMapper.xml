@@ -67,19 +67,20 @@
         where provider_account_code in (select code from kb_provider_accounts where provider_code = #{providerCode})
     </select>
 
-    <!-- 折扣策略现按模型业务码绑定，故经 kb_models 反查该供应商名下模型所引用的策略数 -->
+    <!-- 折扣策略按模型业务码绑定，经模型账户绑定反查该供应商名下模型所引用的策略数 -->
     <select id="countDiscountPoliciesByProviderCode" resultType="java.lang.Long">
         select count(1) from kb_provider_discount_policies
         where model_code in (
-            select model_code from kb_models
+            select model_code from kb_model_accounts
             where provider_account_code in (select code from kb_provider_accounts where provider_code = #{providerCode})
         )
     </select>
 
     <select id="countModelsByProviderCode" resultType="java.lang.Long">
-        select count(1) from kb_models
-        where is_deleted = 0
-          and provider_account_code in (select code from kb_provider_accounts where provider_code = #{providerCode})
+        select count(distinct m.id) from kb_models m
+        join kb_model_accounts ma on ma.model_code = m.model_code
+        where m.is_deleted = 0
+          and ma.provider_account_code in (select code from kb_provider_accounts where provider_code = #{providerCode})
     </select>
 
     <select id="countMappingsByProviderCode" resultType="java.lang.Long">

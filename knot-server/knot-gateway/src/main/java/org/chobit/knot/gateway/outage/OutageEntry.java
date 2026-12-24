@@ -8,6 +8,8 @@ public record OutageEntry(
         String ruleCode,
         /** 供应商模型业务码 */
         String modelCode,
+        /** 供应商账户业务码（实际承接账户） */
+        String accountCode,
         /** 该条目的当前状态 */
         OutageState state
 ) {

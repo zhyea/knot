@@ -84,7 +84,7 @@ class GatewayConfigCacheServiceRefreshExecutorTest {
         private volatile Thread lastLoadThread;
 
         private CountingQuery() {
-            super(null, null, null, null, null, null, null, null, null, null, null, null);
+            super(null, null, null, null, null, null, null, null, null, null, null, null, null);
         }
 
         @Override

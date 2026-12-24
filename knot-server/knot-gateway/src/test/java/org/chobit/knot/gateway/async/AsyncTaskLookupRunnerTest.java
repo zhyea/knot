@@ -293,6 +293,7 @@ class AsyncTaskLookupRunnerTest {
                                     nullReturningProxy(org.chobit.knot.dal.mapper.RoutingRuleMapper.class),
                                     nullReturningProxy(org.chobit.knot.dal.mapper.RoutingRuleTargetMapper.class),
                                     nullReturningProxy(org.chobit.knot.dal.mapper.ModelMapper.class),
+                                    nullReturningProxy(org.chobit.knot.dal.mapper.ModelAccountMapper.class),
                                     nullReturningProxy(org.chobit.knot.dal.mapper.ModelPoolMapper.class),
                                     nullReturningProxy(org.chobit.knot.dal.mapper.ProviderAccountMapper.class),
                                     nullReturningProxy(org.chobit.knot.dal.mapper.ProviderCredentialMapper.class),

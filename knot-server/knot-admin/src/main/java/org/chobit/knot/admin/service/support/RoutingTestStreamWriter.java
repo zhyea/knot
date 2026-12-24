@@ -31,7 +31,11 @@ public final class RoutingTestStreamWriter {
     private RoutingTestStreamWriter() {
     }
 
-    /** 首个事件：本次测试命中了什么、按什么协议发的、curl 长什么样 */
+    /**
+     * 首个事件：本次测试命中了什么、按什么协议发的、curl 长什么样。
+     * {@code targetProviderAccountCode} 为主展示账户码（绑定表派生的展示值，模型池目标为空），
+     * 与网关运行时实际选择的账户不承诺一致。
+     */
     public record MetaEvent(Long matchedRuleId,
                             String targetProviderAccountCode,
                             Long targetModelId,

@@ -2,7 +2,7 @@ package org.chobit.knot.gateway.outage;
 
 /**
  * 摘除状态键的拼装入口。
- * 键格式 {@code <prefix>:RULE:<ruleCode>:MODEL:<modelCode>}（如 {@code knot:outage:RULE:gpt4o-default:MODEL:gpt-4o}），作用域为「规则 × 模型」，同一模型在不同规则下独立累计、独立恢复；池目标在候选展开阶段摊平为具体模型码。
+ * 键格式 {@code <prefix>:RULE:<ruleCode>:MODEL:<modelCode>:ACCOUNT:<accountCode>}，作用域为「规则 × 模型 × 账户」，同一模型在不同规则、不同账户下独立累计、独立恢复；池目标在候选展开阶段摊平为具体模型码，账户在账户循环阶段确定。
  */
 public final class OutageKeys {
 
@@ -16,10 +16,10 @@ public final class OutageKeys {
     }
 
     /**
-     * 规则 × 模型 的摘除状态键。
+     * 规则 × 模型 × 账户 的摘除状态键。
      */
-    public String of(String ruleCode, String modelCode) {
-        return prefix + ":RULE:" + ruleCode + ":MODEL:" + modelCode;
+    public String of(String ruleCode, String modelCode, String accountCode) {
+        return prefix + ":RULE:" + ruleCode + ":MODEL:" + modelCode + ":ACCOUNT:" + accountCode;
     }
 
     /**

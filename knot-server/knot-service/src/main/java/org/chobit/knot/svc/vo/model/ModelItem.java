@@ -17,5 +17,11 @@ public record ModelItem(Long id, String modelCode, String upstreamModel, String 
                         /** 创建时间（只读：库侧默认值，请求体传入会被忽略） */
                         LocalDateTime createdAt,
                         /** 更新时间（只读：库侧 ON UPDATE 维护，请求体传入会被忽略） */
-                        LocalDateTime updatedAt) {
+                        LocalDateTime updatedAt,
+                        /** 账户绑定明细：新增/更新请求体与详情返回使用；列表不填充 */
+                        List<ModelAccountBindingItem> accounts,
+                        /** 账户选择策略（WEIGHTED / PRIORITY / RANDOM） */
+                        String accountSelectionStrategy,
+                        /** 绑定账户数（只读派生，列表展示用） */
+                        Integer accountCount) {
 }
