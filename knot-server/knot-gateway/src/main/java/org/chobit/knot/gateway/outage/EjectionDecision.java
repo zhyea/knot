@@ -3,7 +3,7 @@ package org.chobit.knot.gateway.outage;
 /**
  * 单个候选在本次请求中的摘除判定结果。
  *
- * @param key    该「规则 × 模型」的存储键
+ * @param key    该「规则 × 模型 × 账户」的存储键
  * @param state  判定前的状态快照
  * @param skip   true 表示该候选当前被摘除，本次请求应跳过
  * @param probing true 表示本次是冷却结束后放行的探活请求
