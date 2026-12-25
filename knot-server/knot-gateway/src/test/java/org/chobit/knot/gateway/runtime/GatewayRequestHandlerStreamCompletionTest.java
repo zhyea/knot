@@ -156,7 +156,7 @@ class GatewayRequestHandlerStreamCompletionTest {
     private static GatewayRequestHandler handler() {
         return new GatewayRequestHandler(null, null, null, null, null, null, null, null,
                 new OutageTracker(null, new OutageKeys("test")), new OutageKeys("test"),
-                null, "traffic-topic", null, Schedulers.immediate(), null, null);
+                null, "traffic-topic", null, Schedulers.immediate(), null, null, null);
     }
 
     private static GatewayRequestContext context() {

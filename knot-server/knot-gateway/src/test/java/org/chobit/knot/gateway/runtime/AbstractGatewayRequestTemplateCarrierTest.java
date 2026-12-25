@@ -113,7 +113,7 @@ class AbstractGatewayRequestTemplateCarrierTest {
         private java.util.function.Consumer<GatewayRequestContext> contextSink;
 
         private StubTemplate(ResolvedRouting routing) {
-            super(null, null, null, null);
+            super(null, null, null, null, null);
             this.routing = routing;
         }
 

@@ -11,6 +11,7 @@ import org.chobit.knot.svc.dto.async.AsyncTaskDto;
 import org.chobit.knot.svc.vo.gateway.ModelConfigVo;
 import org.chobit.knot.svc.vo.gateway.ProviderAccountConfigVo;
 import org.chobit.knot.gateway.exception.GatewayUpstreamException;
+import org.chobit.knot.gateway.billing.BillingStatsStore;
 import org.chobit.knot.gateway.kafka.KafkaPublisher;
 import org.chobit.knot.gateway.kafka.msg.GatewayTrafficMsgDto;
 import org.chobit.knot.gateway.kafka.msg.GatewayTrafficMsgDto.TaskTrace;
@@ -49,19 +50,22 @@ public class AsyncTaskCompletion implements AsyncTaskSettlementPort {
     private final KafkaPublisher eventPublisher;
     private final String trafficTopic;
     private final GatewayTrafficGuard trafficGuard;
+    private final BillingStatsStore billingStatsStore;
 
     public AsyncTaskCompletion(UsageExtractorRegistry usageExtractorRegistry,
                               UpstreamProxyClient proxyClient,
                               GatewayConfigCacheService dataService,
                               @Nullable KafkaPublisher eventPublisher,
                               @Value("${kafka.topic.traffic}") String trafficTopic,
-                              @Nullable GatewayTrafficGuard trafficGuard) {
+                              @Nullable GatewayTrafficGuard trafficGuard,
+                              @Nullable BillingStatsStore billingStatsStore) {
         this.usageExtractorRegistry = usageExtractorRegistry;
         this.proxyClient = proxyClient;
         this.dataService = dataService;
         this.eventPublisher = eventPublisher;
         this.trafficTopic = trafficTopic;
         this.trafficGuard = trafficGuard;
+        this.billingStatsStore = billingStatsStore;
     }
 
     /**
@@ -141,7 +145,8 @@ public class AsyncTaskCompletion implements AsyncTaskSettlementPort {
 
     /**
      * 发布终态流量事件（一条任务一条）。
-     * 路由维度（app / consumer / dept）为 {@code null}。
+     * 路由维度只重建规则身份（{@code rule_code}）与归属主键；{@code consumer_code} / {@code app_code} / {@code dept_code}
+     * 等展示维度任务快照未存，为 {@code null}。
      * 与 {@link #publishQuery} 同一条事件流，以 {@code task_terminal=true} 区分，计费与失败率统计都以该字段为准。
      *
      * @param error 失败/超时原因；成功路径为 {@code null}
@@ -162,16 +167,19 @@ public class AsyncTaskCompletion implements AsyncTaskSettlementPort {
     }
 
     /**
-     * 重建记账所需的资源坐标；展示字段（应用名 / 消费者名 / 部门）不在上下文里，故留空。
+     * 重建记账与事件所需的资源坐标：规则身份（id + code）与消费 / 应用主键可还原；
+     * 展示字段（规则名 / 应用名 / 消费者名 / 部门）任务快照未存，故留空。
      */
     private static ResolvedRouting routingOf(AsyncTaskContext context) {
         GatewayRoutingContext routingContext = new GatewayRoutingContext(
-                null,
-                new GatewayRoutingContext.ConsumerSnapshot(context.consumerId(), null, null, null, false),
+                new GatewayRoutingContext.RuleSnapshot(context.routingRuleId(), context.ruleCode(),
+                        null, null, null),
+                new GatewayRoutingContext.ConsumerSnapshot(context.consumerId(), null, null, null,
+                        context.returnUsageDetail()),
                 new GatewayRoutingContext.AppSnapshot(context.appId(), null, null, null),
                 null, null, null);
         return new ResolvedRouting(context.routingRuleId(), context.ruleCode(), context.consumerId(),
-                null, false, List.of(), routingContext, null, null);
+                null, context.returnUsageDetail(), List.of(), routingContext, null, null);
     }
 
     private static RoutingRuleTargetDto targetOf(AsyncTaskContext context) {
@@ -185,7 +193,7 @@ public class AsyncTaskCompletion implements AsyncTaskSettlementPort {
      */
     private void publish(AsyncTaskDto task, AsyncTaskContext context, TaskTrace trace,
                          UsageAccounting usage, String errorCode, String errorMessage) {
-        if (eventPublisher == null) {
+        if (eventPublisher == null && billingStatsStore == null) {
             return;
         }
         ModelConfigVo model = dataService.getModelByCode(context.modelCode());
@@ -197,6 +205,8 @@ public class AsyncTaskCompletion implements AsyncTaskSettlementPort {
         GatewayRequestContext requestContext = new GatewayRequestContext(
                 null, context.ruleCode(), traceContext, ModelApiProtocolEnum.fromCode(context.protocol()),
                 context.stickyKey());
+        // 事件路由维度必须带规则身份：计费聚合按 routing.rule_code 归集，缺了规则码异步用量就会落到空串
+        requestContext.routing(routingOf(context));
         RoutingRuleTargetDto target = new RoutingRuleTargetDto(
                 null, model == null ? null : model.id(), context.modelCode(), context.upstreamModelCode(),
                 null, null, context.providerAccountCode(), 0, false, context.poolCode());
@@ -213,8 +223,14 @@ public class AsyncTaskCompletion implements AsyncTaskSettlementPort {
                 new TypeReference<Map<String, Object>>() {
                 });
         GatewayExchange exchange = new GatewayExchange(requestBody, MediaType.APPLICATION_JSON);
-        eventPublisher.publish(trafficTopic, GatewayTrafficMsgDto.of(requestContext, exchange, usage, null,
-                errorOf(errorCode, errorMessage)));
+        GatewayTrafficMsgDto msg = GatewayTrafficMsgDto.of(requestContext, exchange, usage, null,
+                errorOf(errorCode, errorMessage));
+        if (eventPublisher != null) {
+            eventPublisher.publish(trafficTopic, msg);
+        }
+        if (billingStatsStore != null) {
+            billingStatsStore.record(msg);
+        }
     }
 
     /**

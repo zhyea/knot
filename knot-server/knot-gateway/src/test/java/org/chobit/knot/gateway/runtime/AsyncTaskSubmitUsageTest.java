@@ -108,7 +108,7 @@ class AsyncTaskSubmitUsageTest {
         };
         return new GatewayRequestHandler(proxy, null, guard, null, null, loadStore,
                 new ModelLoadKeys("test"), null, new OutageTracker(null, outageKeys), outageKeys,
-                null, "traffic-topic", null, null, asyncSupport, RuntimeTestAccounts.single());
+                null, "traffic-topic", null, null, asyncSupport, RuntimeTestAccounts.single(), null);
     }
 
     private static GatewayRequestContext context() {

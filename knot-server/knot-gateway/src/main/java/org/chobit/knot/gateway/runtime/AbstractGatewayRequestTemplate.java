@@ -18,6 +18,7 @@ import org.chobit.knot.common.util.JsonKit;
 import org.chobit.knot.gateway.model.vo.request.GatewayModelRequest;
 import org.apache.commons.lang3.StringUtils;
 import org.chobit.knot.adapter.model.usage.UsageAccounting;
+import org.chobit.knot.gateway.billing.BillingStatsStore;
 import org.chobit.knot.gateway.kafka.KafkaPublisher;
 import org.chobit.knot.gateway.kafka.msg.GatewayTrafficMsgDto;
 import org.springframework.http.MediaType;
@@ -53,14 +54,21 @@ public abstract class AbstractGatewayRequestTemplate {
      */
     private final String trafficTopic;
 
+    /**
+     * 计费小时聚合存储；未开启计费聚合（{@code knot.billing.ledger.enabled=false}）时为 {@code null}，埋点一律判空。
+     */
+    private final BillingStatsStore billingStatsStore;
+
     protected AbstractGatewayRequestTemplate(PluginDispatcher pluginDispatcher,
                                              ModerationWordResource moderationWordResource,
                                              KafkaPublisher eventPublisher,
-                                             String trafficTopic) {
+                                             String trafficTopic,
+                                             BillingStatsStore billingStatsStore) {
         this.pluginDispatcher = pluginDispatcher;
         this.moderationWordResource = moderationWordResource;
         this.eventPublisher = eventPublisher;
         this.trafficTopic = trafficTopic;
+        this.billingStatsStore = billingStatsStore;
     }
 
     /**
@@ -204,7 +212,8 @@ public abstract class AbstractGatewayRequestTemplate {
     }
 
     /**
-     * 发布流量事件：数仓输出的旁路开关关闭时整体跳过。
+     * 发布流量事件 / 计费聚合：两个下游（Kafka 事件输出、计费小时聚合）都关闭时整体跳过；
+     * 至少开启一个才构建消息，同一份事件快照分别送两路（数仓看到的与 MySQL 聚合看到的同源）。
      * 本方法是全类唯一的发布出口（非流式成功、终态异常、流式收尾三处都走这里）；不判断「该不该发」，上游真实发生几次调用就发几条，
      * 哪条是终态由事件自带的 {@code task_*} 字段表达。
      * 事件内容：路由维度、hit target、结果 / 用量 / 计费 / 错误 / 上游调用明细同一条消息；入口即拒照样发，{@code routing} / {@code hit} 为 null、{@code error.stage=header_validate}。
@@ -214,11 +223,16 @@ public abstract class AbstractGatewayRequestTemplate {
                                         UsageAccounting usage,
                                         Long ttftMs,
                                         Throwable error) {
-        if (eventPublisher == null) {
+        if (eventPublisher == null && billingStatsStore == null) {
             return;
         }
-        eventPublisher.publish(trafficTopic,
-            GatewayTrafficMsgDto.of(context, exchange, usage, ttftMs, error));
+        GatewayTrafficMsgDto msg = GatewayTrafficMsgDto.of(context, exchange, usage, ttftMs, error);
+        if (eventPublisher != null) {
+            eventPublisher.publish(trafficTopic, msg);
+        }
+        if (billingStatsStore != null) {
+            billingStatsStore.record(msg);
+        }
     }
 
 

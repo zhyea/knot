@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.chobit.knot.dal.mapper.BillingHourlyStatDetailMapper">
+
+    <!-- 绝对值快照覆盖：唯一键 (桶, 实例, 路由, 供应商账户, 模型, 币种, type, unit) 命中时覆盖 quantity / cost。
+         ⚠ 与 header 表同理：不做 += 增量累加；维度列均为 NOT NULL，空值已由调用方归一为空串。 -->
+    <insert id="upsertBatch">
+        insert into kr_billing_hourly_stat_details
+            (bucket_hour, instance_id, rule_code, provider_account_code, model_code, currency,
+             type, unit, quantity, cost)
+        values
+        <foreach collection="rows" item="row" separator=",">
+            (#{row.bucketHour}, #{row.instanceId}, #{row.ruleCode}, #{row.providerAccountCode},
+             #{row.modelCode}, #{row.currency}, #{row.type}, #{row.unit}, #{row.quantity}, #{row.cost})
+        </foreach>
+        on duplicate key update
+            quantity = values(quantity),
+            cost = values(cost)
+    </insert>
+
+</mapper>

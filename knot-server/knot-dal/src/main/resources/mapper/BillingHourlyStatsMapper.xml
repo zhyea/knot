@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.chobit.knot.dal.mapper.BillingHourlyStatsMapper">
+
+    <!-- 绝对值快照覆盖：on duplicate key update 赋 values(col)。
+         ⚠ 不能改成 col = col + values(col) 的增量累加：写成功但响应丢失后的重试会重复计数。
+         ⚠ VALUES(col) 语法 MariaDB 与 MySQL 8 均可用；不用 8.0.19+ 的行别名语法（MariaDB 不认）。
+         ⚠ 维度列都是 NOT NULL DEFAULT ''：任一维为 NULL 时唯一键不命中，upsert 会插出重复行。 -->
+    <insert id="upsertBatch">
+        insert into kr_billing_hourly_stats
+            (bucket_hour, instance_id, rule_code, provider_account_code, model_code, currency,
+             request_count, total_tokens, total_cost)
+        values
+        <foreach collection="rows" item="row" separator=",">
+            (#{row.bucketHour}, #{row.instanceId}, #{row.ruleCode}, #{row.providerAccountCode},
+             #{row.modelCode}, #{row.currency}, #{row.requestCount}, #{row.totalTokens}, #{row.totalCost})
+        </foreach>
+        on duplicate key update
+            request_count = values(request_count),
+            total_tokens = values(total_tokens),
+            total_cost = values(total_cost)
+    </insert>
+
+</mapper>

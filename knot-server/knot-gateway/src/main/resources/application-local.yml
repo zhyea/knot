@@ -151,3 +151,20 @@ knot:
       enabled: ${KNOT_OUTAGE_ADMIN_API_ENABLED:true}
       # 管理面共享令牌：未配置时仅允许 loopback 访问；多节点部署必须配置
       token: ${KNOT_GATEWAY_ADMIN_TOKEN:}
+
+  # ── 计费小时聚合落库（轻量部署：无 Kafka 时把计入内存小时桶再批量落库）──────────
+  # 开关独立于 kafka.enabled，默认关闭。开启后请求终态按「小时 × 路由规则 × 供应商
+  # 账户 × 模型 × 币种」在内存累加，flusher 定时把绝对值快照覆盖写进
+  # kr_billing_hourly_stats / kr_billing_hourly_stat_details；停机做最终 flush，
+  # 仍失败则把快照写 JSONL 死信，下次启动重放（绝对值覆盖，幂等）。
+  billing:
+    ledger:
+      enabled: ${KNOT_BILLING_LEDGER_ENABLED:false}
+      flush-interval-ms: ${KNOT_BILLING_LEDGER_FLUSH_INTERVAL_MS:30000}
+      batch-size: ${KNOT_BILLING_LEDGER_BATCH_SIZE:500}
+      retry-times: ${KNOT_BILLING_LEDGER_RETRY_TIMES:3}
+      retry-backoff-ms: ${KNOT_BILLING_LEDGER_RETRY_BACKOFF_MS:200}
+      bucket-retention-hours: ${KNOT_BILLING_LEDGER_BUCKET_RETENTION_HOURS:24}
+      shutdown-timeout-ms: ${KNOT_BILLING_LEDGER_SHUTDOWN_TIMEOUT_MS:10000}
+      dead-letter-path: ${KNOT_BILLING_LEDGER_DEAD_LETTER_PATH:logs/billing-stats-dlq.jsonl}
+      replay-enabled: ${KNOT_BILLING_LEDGER_REPLAY_ENABLED:true}

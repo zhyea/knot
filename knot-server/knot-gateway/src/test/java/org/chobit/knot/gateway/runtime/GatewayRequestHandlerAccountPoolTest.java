@@ -141,7 +141,7 @@ class GatewayRequestHandlerAccountPoolTest {
                 loadKeys(), null,
                 new OutageTracker(new CaffeineTargetOutageStore(100L, 60_000L), new OutageKeys("test")),
                 new OutageKeys("test"),
-                null, "traffic-topic", null, Schedulers.immediate(), null, resolver);
+                null, "traffic-topic", null, Schedulers.immediate(), null, resolver, null);
     }
 
     private static final class UpstreamProxyStub extends UpstreamProxyClient {

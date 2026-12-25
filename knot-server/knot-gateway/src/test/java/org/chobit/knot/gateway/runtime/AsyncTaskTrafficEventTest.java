@@ -150,7 +150,7 @@ class AsyncTaskTrafficEventTest {
     void streamCompletionCarriesStamp() {
         RecordingPublisher publisher = new RecordingPublisher();
         GatewayRequestHandler handler = new GatewayRequestHandler(null, null, null, null, null, null,
-                null, null, null, null, publisher, TOPIC, null, null, null, null);
+                null, null, null, null, publisher, TOPIC, null, null, null, null, null);
 
         GatewayRequestContext context = context(null);
         context.putAttribute(GatewayTrafficMsgDto.TaskTrace.ATTRIBUTE,
@@ -248,7 +248,7 @@ class AsyncTaskTrafficEventTest {
         private GatewayTrafficMsgDto.TaskTrace submitStamp;
 
         private StubTemplate(KafkaPublisher publisher, RuntimeException failure) {
-            super(null, null, publisher, TOPIC);
+            super(null, null, publisher, TOPIC, null);
             this.failure = failure;
         }
 

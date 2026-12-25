@@ -42,7 +42,7 @@ class AsyncTaskCompletionUsageTest {
     void recordsActualUsageWithPersistedResourceIds() {
         RecordingGuard guard = new RecordingGuard();
         AsyncTaskCompletion completion = new AsyncTaskCompletion(null, null, null, null,
-                "knot.gateway.traffic", guard);
+                "knot.gateway.traffic", guard, null);
 
         completion.recordUsage(null, context(), usage());
 
@@ -60,7 +60,7 @@ class AsyncTaskCompletionUsageTest {
     void nullUsageDoesNotRecord() {
         RecordingGuard guard = new RecordingGuard();
         AsyncTaskCompletion completion = new AsyncTaskCompletion(null, null, null, null,
-                "knot.gateway.traffic", guard);
+                "knot.gateway.traffic", guard, null);
 
         completion.recordUsage(null, context(), null);
 
@@ -93,7 +93,7 @@ class AsyncTaskCompletionUsageTest {
     void chargeKeepsQueryOriginalAsEvidence() {
         RecordingRegistry registry = new RecordingRegistry();
         AsyncTaskCompletion completion = new AsyncTaskCompletion(registry, new StubProxyClient(),
-                new StubDataService(), null, "knot.gateway.traffic", null);
+                new StubDataService(), null, "knot.gateway.traffic", null, null);
         String pollSpecJson = JsonKit.toJson(new AsyncTaskSpec("GET", "/t/{task_id}", "data.id",
                 "data.status", "status == 'succeed'", "status == 'failed'", null,
                 "data.url", null, null, null, 5000, 1000, 30000, 360, 30L, "data.usage"));

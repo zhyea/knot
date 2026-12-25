@@ -39,6 +39,7 @@ import org.chobit.knot.gateway.traffic.GatewayTrafficGuard;
 import org.chobit.knot.gateway.traffic.GatewayTrafficGuard.TrafficCheckContext;
 import org.chobit.knot.gateway.traffic.TrafficDecision;
 import org.chobit.knot.gateway.traffic.TrafficUsage;
+import org.chobit.knot.gateway.billing.BillingStatsStore;
 import org.chobit.knot.gateway.kafka.CallTraceContext;
 import org.chobit.knot.gateway.kafka.KafkaPublisher;
 import org.chobit.knot.adapter.upstream.UpstreamRequestContext;
@@ -144,6 +145,7 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
      * @param trafficTopic      流量事件主题全名（埋点业务侧维护，取自 {@code kafka.topic.traffic}）
      * @param blockingScheduler 阻塞段调度器（单测可为 {@code null}）
      * @param asyncTaskSupport  异步任务支持（单测可为 {@code null}）
+     * @param billingStatsStore 计费小时聚合存储（未开启计费聚合时为 {@code null}）
      */
     public GatewayRequestHandler(UpstreamProxyClient proxyService,
                                  RoutingResolver routingAuthService,
@@ -160,8 +162,9 @@ public class GatewayRequestHandler extends AbstractGatewayRequestTemplate {
                                  @Nullable GatewayMetrics metrics,
                                  @Nullable Scheduler blockingScheduler,
                                  @Nullable AsyncTaskSupport asyncTaskSupport,
-                                 ModelAccountResolver accountResolver) {
-        super(pluginDispatcher, moderationWordResource, eventPublisher, trafficTopic);
+                                 ModelAccountResolver accountResolver,
+                                 @Nullable BillingStatsStore billingStatsStore) {
+        super(pluginDispatcher, moderationWordResource, eventPublisher, trafficTopic, billingStatsStore);
         this.proxyClient = proxyService;
         this.routingResolver = routingAuthService;
         this.trafficGuard = trafficGuard;

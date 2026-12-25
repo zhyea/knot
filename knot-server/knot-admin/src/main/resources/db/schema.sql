@@ -802,3 +802,45 @@ CREATE TABLE IF NOT EXISTS kb_test_request_presets (
     UNIQUE KEY uk_test_request_presets_code (code),
     KEY idx_test_request_presets_family (model_family)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT = '路由调试预设请求用例（替代硬编码默认请求体）';
+
+
+-- =========================
+-- 计费小时聚合（路由 × 供应商账户 × 模型 × 币种 × 小时 × 实例；绝对值快照 upsert）
+-- =========================
+CREATE TABLE IF NOT EXISTS kr_billing_hourly_stats (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  bucket_hour DATETIME NOT NULL COMMENT '小时桶起始时刻（事件 finished_at 截断到小时）',
+  instance_id VARCHAR(96) NOT NULL COMMENT '实例标识 <nodeId>-<bootEpoch>；绝对快照按实例隔离',
+  rule_code VARCHAR(64) NOT NULL DEFAULT '' COMMENT '路由规则 code',
+  provider_account_code VARCHAR(48) NOT NULL DEFAULT '' COMMENT '供应商账户 code（成本归集单元）',
+  model_code VARCHAR(128) NOT NULL DEFAULT '' COMMENT '实际承接模型 code',
+  currency VARCHAR(16) NOT NULL DEFAULT '' COMMENT '币种；空值归一为空串',
+  request_count BIGINT NOT NULL DEFAULT 0 COMMENT '请求数',
+  total_tokens BIGINT NOT NULL DEFAULT 0 COMMENT '计费口径 token 总量',
+  total_cost DECIMAL(38,18) NOT NULL DEFAULT 0 COMMENT '费用合计（本桶本实例绝对值）',
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_kr_billing_hourly_stats_bucket
+    (bucket_hour, instance_id, rule_code, provider_account_code, model_code, currency),
+  KEY idx_kr_billing_hourly_stats_model (bucket_hour, model_code),
+  KEY idx_kr_billing_hourly_stats_rule (bucket_hour, rule_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='计费小时聚合：路由×供应商账户×模型×币种×小时×实例，每键一行（绝对值）';
+
+CREATE TABLE IF NOT EXISTS kr_billing_hourly_stat_details (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  bucket_hour DATETIME NOT NULL,
+  instance_id VARCHAR(96) NOT NULL,
+  rule_code VARCHAR(64) NOT NULL DEFAULT '',
+  provider_account_code VARCHAR(48) NOT NULL DEFAULT '',
+  model_code VARCHAR(128) NOT NULL DEFAULT '',
+  currency VARCHAR(16) NOT NULL DEFAULT '',
+  type VARCHAR(32) NOT NULL COMMENT '计费量类型编码（TokenUsageDetailKind 等）',
+  unit VARCHAR(32) NOT NULL COMMENT '量纲（BillingUnitEnum 编码）',
+  quantity BIGINT NOT NULL DEFAULT 0 COMMENT '计费量合计',
+  cost DECIMAL(38,18) NOT NULL DEFAULT 0 COMMENT '金额合计',
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_kr_billing_hourly_stat_details_bucket
+    (bucket_hour, instance_id, rule_code, provider_account_code, model_code, currency, type, unit),
+  KEY idx_kr_billing_hourly_stat_details_type (bucket_hour, type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='计费小时聚合明细：按计费量类型×量纲拆分（token 细分 / 媒体计量）';

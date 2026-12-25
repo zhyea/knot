@@ -52,7 +52,7 @@ class AsyncTaskCompletionTraceTest {
     private final RecordingPublisher publisher = new RecordingPublisher();
 
     private final AsyncTaskCompletion completion = new AsyncTaskCompletion(
-            null, null, new StubEntityCache(), publisher, "knot.gateway.traffic", null);
+            null, null, new StubEntityCache(), publisher, "knot.gateway.traffic", null, null);
 
     /**
      * N 次查询 + 终态必须与提交那次拿到<b>完全一致</b>的 {@code traceId}/{@code spanId}/{@code requestId}。

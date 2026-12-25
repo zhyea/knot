@@ -139,7 +139,7 @@ class GatewayRequestHandlerEmptyResponseTest {
         return new GatewayRequestHandler(proxy, null, guard, null, null, loadStore,
                 loadKeys(), null,
                 new OutageTracker(null, new OutageKeys("test")), new OutageKeys("test"),
-                null, "traffic-topic", null, Schedulers.immediate(), null, RuntimeTestAccounts.single());
+                null, "traffic-topic", null, Schedulers.immediate(), null, RuntimeTestAccounts.single(), null);
     }
 
     private GatewayRequestContext context(List<RoutingRuleTargetDto> candidates, RetryPolicy retryPolicy) {
